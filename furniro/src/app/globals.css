@@ -1,0 +1,263 @@
+@import 'tailwindcss';
+@import '@hummingbirdui/react';
+
+/* Light only: bind `dark` to a `.dark` class that Furniro never adds. */
+@custom-variant dark (&:where(.dark, .dark *));
+:root {
+  color-scheme: light;
+}
+
+/*
+ * Furniro theme
+ * -------------
+ * Re-skins Hummingbird the documented way:
+ *   1. theme variables (@theme)  → colors, surfaces, text, borders, fonts
+ *   2. component variables       → .btn, .badge, ... (unlayered on purpose: Hummingbird sets them
+ *      inside its own layer, so plain rules are what override them)
+ */
+@theme {
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-montserrat), var(--font-be-vietnam), ui-sans-serif, sans-serif;
+
+  /* brand gold; every "lighter" shade is the color at 15% */
+  --color-primary: #b88e2f;
+  --color-primary-lighter: --alpha(var(--color-primary) / 15%);
+  --color-primary-light: #d9b56a;
+  --color-primary-dark: #a07a24;
+  --color-primary-darker: #86661d;
+
+  /* "New" and "-30%" badges */
+  --color-info: #2ec1ac;
+  --color-info-lighter: --alpha(var(--color-info) / 15%);
+  --color-danger: #e97171;
+  --color-danger-lighter: --alpha(var(--color-danger) / 15%);
+
+  --color-ink: #3a3a3a;
+  --color-black: #000;
+
+  /* surfaces */
+  --background-color-default: #ffffff;
+  --background-color-subtle: #ffffff;
+  --background-color-muted: #f4f5f7; /* product card body */
+  --background-color-highlight: #f9f1e7; /* page banners */
+  --background-color-emphasis: #e8e8e8;
+  --color-cream: #fff3e3; /* hero card */
+  --color-sand: #fcf8f3; /* rooms band */
+
+  /* text */
+  --text-color-default: #333333;
+  --text-color-highlight: #3a3a3a;
+  --text-color-emphasis: #000000;
+  --text-color-muted: #898989;
+  --text-color-subtle: #666666;
+  --color-gray: #9f9f9f; /* footer headings and address */
+  --color-faint: #b0b0b0; /* struck-through prices */
+
+  /* borders */
+  --border-color-subtle: #f0f0f0;
+  --border-color-muted: #d9d9d9;
+  --border-color-default: #d9d9d9;
+
+  /* buttons: square, the mock's sizes */
+  --input-btn-font-size: 1rem;
+  --input-btn-font-size-sm: 0.875rem;
+  --input-btn-border-radius: 0;
+  --input-btn-border-radius-sm: 0;
+  --input-btn-border-radius-lg: 0;
+  --input-btn-padding-x: 2.5rem;
+  --input-btn-padding-x-sm: 1.5rem;
+  --input-btn-line-height: 1.5;
+
+  --container-page: 77.5rem; /* 1240px content width */
+
+  --shadow-card: 0 4px 14px 1px rgb(0 0 0 / 0.16);
+}
+
+:root {
+  --body-bg: #fff;
+  --body-color: var(--text-color-default);
+  --body-font-size: 1rem;
+  --body-line-height: 1.5;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* page container: 1240px content, 1.25rem gutters on small screens */
+@utility container-page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: calc(var(--container-page) + 2.5rem);
+  padding-inline: 1.25rem;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  --btn-height: 3rem;
+  --btn-padding-y: 0;
+  --btn-border-width: 1px;
+  gap: 0.5rem;
+  transition-property: background-color, color, border-color, box-shadow;
+}
+.btn-lg {
+  --btn-height: 4.625rem; /* hero BUY NOW: 222 × 74 */
+  --btn-padding-x: 4.5rem;
+  --btn-font-size: 1rem;
+  --btn-font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+}
+.btn-primary {
+  --btn-hover-bg: var(--color-primary-dark);
+  --btn-active-bg: var(--color-primary-darker);
+}
+.btn-outline-primary {
+  --btn-bg: transparent;
+  --btn-color: var(--color-primary);
+  --btn-border-color: var(--color-primary);
+  --btn-hover-bg: var(--color-primary);
+  --btn-hover-color: #fff;
+  --btn-active-bg: var(--color-primary-dark);
+  --btn-active-color: #fff;
+}
+/* "Add to cart" on the product overlay */
+.btn-light {
+  --btn-bg: #fff;
+  --btn-color: var(--color-primary);
+  --btn-hover-bg: var(--color-primary);
+  --btn-hover-color: #fff;
+  --btn-active-bg: var(--color-primary-dark);
+  --btn-active-color: #fff;
+}
+
+/* keyboard-only focus ring that suits the square buttons */
+:where(a, button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* ---------- Product card overlay ---------- */
+.product-overlay {
+  /* invisible but still focusable, so Tab reveals it through :focus-within */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  & > :not(a) {
+    translate: 0 0.75rem;
+    transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+.product-card:is(:hover, :focus-within, [data-open]) .product-overlay {
+  opacity: 1;
+  pointer-events: auto;
+  & > :not(a) {
+    translate: 0 0;
+  }
+}
+
+/* ---------- Shop toolbar + pagination ---------- */
+.shop-select {
+  height: 2.75rem;
+  @media (width >= 40rem) {
+    height: 3.4375rem;
+  }
+  border: 1px solid transparent;
+  border-radius: 0;
+  background-color: #fff;
+  background-image: none; /* the design shows plain white boxes */
+  font-size: 1rem;
+  @media (width >= 40rem) {
+    font-size: 1.25rem;
+  }
+  color: var(--color-gray);
+  cursor: pointer;
+  &:hover {
+    border-color: var(--border-color-muted);
+  }
+  &:focus {
+    border-color: var(--color-primary);
+    box-shadow: none;
+  }
+}
+.pagination.shop-pages {
+  --pagination-width: 3.75rem;
+  --pagination-height: 3.75rem;
+  --pagination-border-radius: 0.625rem;
+  --pagination-font-size: 1.25rem;
+  --pagination-color: #000;
+  --pagination-hover-bg: var(--color-primary-light);
+  --pagination-active-bg: var(--color-primary);
+  --pagination-active-color: #fff;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  @media (width >= 40rem) {
+    gap: 2.375rem;
+  }
+  .page-link {
+    background-color: var(--background-color-highlight);
+    cursor: pointer;
+  }
+  .page-item.active > .page-link {
+    background-color: var(--color-primary);
+  }
+}
+
+/* ---------- Rooms slider ---------- */
+.rooms-slide {
+  transition:
+    height 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rooms-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.6875rem;
+  height: 1.6875rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: border-color 0.3s;
+  &::before {
+    content: '';
+    width: 0.6875rem;
+    height: 0.6875rem;
+    border-radius: 999px;
+    background: #d8d8d8;
+    transition: background-color 0.3s;
+  }
+  &[aria-current='true'] {
+    border-color: var(--color-primary);
+    &::before {
+      background: var(--color-primary);
+    }
+  }
+}
+
+/* ---------- Scroll reveal ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-reveal] {
+    opacity: 0;
+    translate: 0 1.5rem;
+    transition:
+      opacity 0.8s ease,
+      translate 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .js [data-reveal].is-visible {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

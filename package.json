@@ -1,0 +1,13 @@
+{
+  "name": "mocgia-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mộc Gia Furniture Full-Stack — Chạy Backend & Frontend trong 1 terminal hoặc bằng Docker Compose",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "docker:restart": "docker compose up --build -d --force-recreate"
+  }
+}

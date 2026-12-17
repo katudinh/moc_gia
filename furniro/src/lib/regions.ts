@@ -1,0 +1,30 @@
+/** Danh sách quốc gia và tỉnh/thành phố cho biểu mẫu thanh toán. */
+export const countries: { name: string; regions?: string[] }[] = [
+  {
+    name: 'Việt Nam',
+    regions: [
+      'TP. Hồ Chí Minh',
+      'Hà Nội',
+      'Đà Nẵng',
+      'Hải Phòng',
+      'Cần Thơ',
+      'Bình Dương',
+      'Đồng Nai',
+      'Bà Rịa - Vũng Tàu',
+      'Khánh Hòa',
+      'Lâm Đồng',
+      'Thừa Thiên Huế',
+      'Quảng Ninh',
+      'Bắc Ninh',
+      'Nghệ An',
+      'Thanh Hóa',
+      'Long An',
+    ],
+  },
+  { name: 'Singapore' },
+  { name: 'Thái Lan' },
+  { name: 'Nhật Bản' },
+  { name: 'Hàn Quốc' },
+  { name: 'Hoa Kỳ', regions: ['California', 'Florida', 'New York', 'Texas', 'Washington'] },
+  { name: 'Úc', regions: ['New South Wales', 'Queensland', 'Victoria', 'Western Australia'] },
+];
