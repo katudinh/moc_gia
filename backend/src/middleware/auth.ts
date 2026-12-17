@@ -46,7 +46,10 @@ function extractBearer(req: Request) {
 }
 
 export function getCookieOptions() {
-  const secure = process.env.COOKIE_SECURE === 'true';
+  const secure =
+    process.env.COOKIE_SECURE === 'true' ||
+    (process.env.COOKIE_SECURE !== 'false' &&
+      (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production'));
   return {
     httpOnly: true,
     sameSite: (secure ? 'none' : 'lax') as 'none' | 'lax',

@@ -84,7 +84,12 @@ ordersRouter.post('/', requireCustomer, async (req, res) => {
     });
 
     if (paymentMethod === 'vnpay') {
-      const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim().replace(/\/+$/, '');
+      const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+      const defaultFrontend = process.env.RENDER === 'true' ? 'https://moc-gia-three.vercel.app' : 'http://localhost:3000';
+      const frontendBase = (process.env.FRONTEND_URL || originHeader || defaultFrontend)
+        .split(',')[0]
+        .trim()
+        .replace(/\/+$/, '');
       if (isVnpayConfigured()) {
         const paymentUrl = createVnpayPaymentUrl({
           txnRef: payment.txnRef,

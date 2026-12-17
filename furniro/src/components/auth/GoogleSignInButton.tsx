@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { toast } from '@hummingbirdui/react';
 import { X } from 'lucide-react';
-import { apiFetch, clearAdminToken, setUserToken } from '@/lib/api';
+import { API_BASE, apiFetch, clearAdminToken, setUserToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PublicUser } from '@/lib/types';
 
@@ -163,7 +163,7 @@ export function GoogleSignInButton({
       toast.success(`Đăng nhập bằng Gmail (${json.user.email}) thành công!`);
       onSuccess(json.user);
     } catch {
-      setError('Không thể kết nối Backend API (cổng 4000).');
+      setError(`Không thể kết nối Backend API (${API_BASE}).`);
     } finally {
       setLoading(false);
     }

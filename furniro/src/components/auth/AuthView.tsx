@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from '@hummingbirdui/react';
 import { ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, RefreshCw } from 'lucide-react';
-import { apiFetch, clearAdminToken, clearUserToken, setAdminToken, setUserToken } from '@/lib/api';
+import { API_BASE, apiFetch, clearAdminToken, clearUserToken, setAdminToken, setUserToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PublicUser } from '@/lib/types';
 import { GoogleSignInButton } from './GoogleSignInButton';
@@ -97,7 +97,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
       toast.success(`Chào mừng trở lại, ${json.user.fullName}!`);
       finishAuth(json.user);
     } catch {
-      setError('Không thể kết nối Backend API (http://localhost:4000).');
+      setError(`Không thể kết nối Backend API (${API_BASE}).`);
     } finally {
       setLoading(false);
     }
@@ -131,7 +131,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
       setMode('verify');
       toast.success('Đã gửi mã xác nhận về email của bạn!');
     } catch {
-      setError('Không thể kết nối Backend API (http://localhost:4000).');
+      setError(`Không thể kết nối Backend API (${API_BASE}).`);
     } finally {
       setLoading(false);
     }
@@ -210,7 +210,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
       setMode('reset');
       toast.success('Đã gửi mã xác nhận đặt lại mật khẩu về email!');
     } catch {
-      setError('Không thể kết nối Backend API (http://localhost:4000).');
+      setError(`Không thể kết nối Backend API (${API_BASE}).`);
     } finally {
       setLoading(false);
     }
