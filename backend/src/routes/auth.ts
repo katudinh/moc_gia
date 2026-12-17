@@ -139,6 +139,7 @@ authRouter.post('/verify-email', async (req, res) => {
   await upsertUser(user);
 
   const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
+  res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
   res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
   res.json({
     user: toPublicUser(user),
@@ -306,6 +307,38 @@ authRouter.post('/google', async (req, res) => {
     res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
     return;
   }
+
+  // Đăng nhập bằng Google OAuth thật (ID Token đã được Google xác thực email) -> kích hoạt và đăng nhập thẳng
+  if (credential) {
+    if (!user) {
+      user = {
+        id: `usr-${Date.now()}`,
+        email,
+        fullName,
+        avatar,
+        provider: 'google',
+        googleId,
+        verified: true,
+        role: 'customer',
+        createdAt: new Date().toISOString(),
+      };
+    } else {
+      user.verified = true;
+      user.otpCode = undefined;
+      user.otpExpiresAt = undefined;
+      user.googleId = user.googleId || googleId;
+      if (avatar) user.avatar = avatar;
+      if (!user.fullName && fullName) user.fullName = fullName;
+    }
+
+    await upsertUser(user);
+    const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
+    res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
+    res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
+    res.json({ user: toPublicUser(user), token, message: 'Đăng nhập bằng Gmail thành công!' });
+    return;
+  }
+
   if (!user || !user.verified) {
     const otpCode = generateOtp();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
@@ -347,6 +380,7 @@ authRouter.post('/google', async (req, res) => {
 
   await upsertUser(user);
   const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
+  res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
   res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
   res.json({ user: toPublicUser(user), token, message: 'Đăng nhập bằng Gmail thành công!' });
 });

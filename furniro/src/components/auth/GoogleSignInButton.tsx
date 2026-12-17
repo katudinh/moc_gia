@@ -12,7 +12,11 @@ declare global {
     google?: {
       accounts?: {
         id?: {
-          initialize: (cfg: { client_id: string; callback: (res: { credential: string }) => void }) => void;
+          initialize: (cfg: {
+            client_id: string;
+            ux_mode?: 'popup' | 'redirect';
+            callback: (res: { credential: string }) => void;
+          }) => void;
           renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
         };
       };
@@ -67,7 +71,9 @@ export function GoogleSignInButton({
       buttonRef.current.innerHTML = '';
       window.google.accounts.id.initialize({
         client_id: config.googleClientId,
+        ux_mode: 'popup',
         callback: async ({ credential }) => {
+          setError(null);
           setLoading(true);
           try {
             const res = await apiFetch('/api/auth/google', {
@@ -89,7 +95,9 @@ export function GoogleSignInButton({
               return;
             }
             if (!res.ok || !json.user) {
-              toast.error(json.error || 'Đăng nhập bằng Gmail thất bại.');
+              const msg = json.error || 'Đăng nhập bằng Gmail thất bại.';
+              setError(msg);
+              toast.error(msg);
               return;
             }
             clearAdminToken();
@@ -99,7 +107,9 @@ export function GoogleSignInButton({
             toast.success(`Chào mừng ${json.user.fullName}!`);
             onSuccess(json.user);
           } catch {
-            toast.error('Không thể kết nối máy chủ xác thực Google.');
+            const msg = `Không thể kết nối máy chủ xác thực Google (${API_BASE}).`;
+            setError(msg);
+            toast.error(msg);
           } finally {
             setLoading(false);
           }
@@ -119,11 +129,20 @@ export function GoogleSignInButton({
       return;
     }
 
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existingScript) {
+      existingScript.addEventListener('load', initGsi);
+      return () => existingScript.removeEventListener('load', initGsi);
+    }
+
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.defer = true;
     script.onload = initGsi;
+    script.onerror = () => setError('Không thể tải Google Sign-In. Nếu bạn dùng Brave, hãy tắt Shields cho trang này.');
     document.head.appendChild(script);
   }, [config.googleClientId, onSuccess, onRequireVerification, setUser, setAdminUser]);
 
@@ -174,6 +193,7 @@ export function GoogleSignInButton({
       <div className="flex flex-col items-center">
         <div ref={buttonRef} className="flex min-h-11 justify-center" />
         {loading && <p className="mt-2 mb-0 text-xs text-subtle">Đang xác thực tài khoản Google...</p>}
+        {error && <p className="mt-2 mb-0 text-center text-xs text-danger">{error}</p>}
       </div>
     );
   }
