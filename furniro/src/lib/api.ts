@@ -13,6 +13,7 @@ function serverApiUrl(path: string) {
 }
 
 const ADMIN_TOKEN_KEY = 'mocgia_admin_token';
+const USER_TOKEN_KEY = 'mocgia_user_token';
 
 export function getAdminToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -41,6 +42,33 @@ export function clearAdminToken() {
   }
 }
 
+export function getUserToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(USER_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setUserToken(token?: string | null) {
+  if (typeof window === 'undefined' || !token) return;
+  try {
+    window.localStorage.setItem(USER_TOKEN_KEY, token);
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+export function clearUserToken() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(USER_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Client-side fetch wrapper pointing at standalone Express Backend with credentials included. */
 export function apiFetch(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
@@ -50,9 +78,9 @@ export function apiFetch(path: string, init: RequestInit = {}) {
   const isAdminPath =
     path.startsWith('/api/admin') ||
     (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
-  if (isAdminPath && !headers.has('Authorization')) {
-    const adminToken = getAdminToken();
-    if (adminToken) headers.set('Authorization', `Bearer ${adminToken}`);
+  if (!headers.has('Authorization')) {
+    const token = isAdminPath ? getAdminToken() : getUserToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
   }
   return fetch(apiUrl(path), {
     credentials: 'include',

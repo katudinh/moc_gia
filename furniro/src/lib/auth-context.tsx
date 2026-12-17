@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { apiFetch, clearAdminToken } from './api';
+import { apiFetch, clearAdminToken, clearUserToken } from './api';
 import type { PublicUser } from './types';
 
 export type AuthConfig = {
@@ -45,7 +45,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ]);
       if (meRes.ok) {
         const me = (await meRes.json()) as { authenticated?: boolean; user?: PublicUser | null };
-        setUser(me.authenticated && me.user ? me.user : null);
+        if (me.authenticated && me.user) {
+          setUser(me.user);
+        } else {
+          clearUserToken();
+          setUser(null);
+        }
       }
       if (cfgRes.ok) {
         const cfg = (await cfgRes.json()) as AuthConfig;
@@ -80,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* ignore */
     }
+    clearUserToken();
     setUser(null);
   }, []);
 

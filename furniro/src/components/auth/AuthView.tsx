@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from '@hummingbirdui/react';
 import { ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, RefreshCw } from 'lucide-react';
-import { apiFetch, clearAdminToken, setAdminToken } from '@/lib/api';
+import { apiFetch, clearAdminToken, clearUserToken, setAdminToken, setUserToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PublicUser } from '@/lib/types';
 import { GoogleSignInButton } from './GoogleSignInButton';
@@ -83,6 +83,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
         return;
       }
       if (json.isAdmin || json.user.role === 'admin') {
+        clearUserToken();
         setAdminToken(json.token);
         setUser(null);
         setAdminUser({ email: json.user.email });
@@ -92,6 +93,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
       }
       clearAdminToken();
       setAdminUser(null);
+      setUserToken(json.token);
       toast.success(`Chào mừng trở lại, ${json.user.fullName}!`);
       finishAuth(json.user);
     } catch {
@@ -144,11 +146,14 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
         method: 'POST',
         body: JSON.stringify({ email: pendingEmail, code: otpCode }),
       });
-      const json = (await res.json()) as { user?: PublicUser; message?: string; error?: string };
+      const json = (await res.json()) as { user?: PublicUser; token?: string; message?: string; error?: string };
       if (!res.ok || !json.user) {
         setError(json.error || 'Mã xác nhận không hợp lệ.');
         return;
       }
+      clearAdminToken();
+      setAdminUser(null);
+      setUserToken(json.token);
       toast.success(json.message || 'Xác thực email thành công!');
       finishAuth(json.user);
     } catch {

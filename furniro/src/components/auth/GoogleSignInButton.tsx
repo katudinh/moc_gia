@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { toast } from '@hummingbirdui/react';
 import { X } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, clearAdminToken, setUserToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PublicUser } from '@/lib/types';
 
@@ -50,7 +50,7 @@ export function GoogleSignInButton({
   onSuccess: (user: PublicUser) => void;
   onRequireVerification?: (info: { email: string; message?: string; devOtp?: string }) => void;
 }) {
-  const { config, setUser } = useAuth();
+  const { config, setUser, setAdminUser } = useAuth();
   const buttonRef = React.useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [gmail, setGmail] = React.useState('khachhang.mocgia@gmail.com');
@@ -76,6 +76,7 @@ export function GoogleSignInButton({
             });
             const json = (await res.json()) as {
               user?: PublicUser;
+              token?: string;
               requiresVerification?: boolean;
               email?: string;
               message?: string;
@@ -91,6 +92,9 @@ export function GoogleSignInButton({
               toast.error(json.error || 'Đăng nhập bằng Gmail thất bại.');
               return;
             }
+            clearAdminToken();
+            setAdminUser(null);
+            setUserToken(json.token);
             setUser(json.user);
             toast.success(`Chào mừng ${json.user.fullName}!`);
             onSuccess(json.user);
@@ -121,7 +125,7 @@ export function GoogleSignInButton({
     script.defer = true;
     script.onload = initGsi;
     document.head.appendChild(script);
-  }, [config.googleClientId, onSuccess, onRequireVerification, setUser]);
+  }, [config.googleClientId, onSuccess, onRequireVerification, setUser, setAdminUser]);
 
   async function handleDemoGmailSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -134,6 +138,7 @@ export function GoogleSignInButton({
       });
       const json = (await res.json()) as {
         user?: PublicUser;
+        token?: string;
         requiresVerification?: boolean;
         email?: string;
         message?: string;
@@ -150,6 +155,9 @@ export function GoogleSignInButton({
         setError(json.error || 'Không thể đăng nhập bằng Gmail.');
         return;
       }
+      clearAdminToken();
+      setAdminUser(null);
+      setUserToken(json.token);
       setUser(json.user);
       setModalOpen(false);
       toast.success(`Đăng nhập bằng Gmail (${json.user.email}) thành công!`);
