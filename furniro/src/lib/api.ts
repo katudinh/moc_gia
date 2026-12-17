@@ -12,15 +12,52 @@ function serverApiUrl(path: string) {
   return `${SERVER_API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
+const ADMIN_TOKEN_KEY = 'mocgia_admin_token';
+
+export function getAdminToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage.getItem(ADMIN_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token?: string | null) {
+  if (typeof window === 'undefined' || !token) return;
+  try {
+    window.sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+export function clearAdminToken() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Client-side fetch wrapper pointing at standalone Express Backend with credentials included. */
 export function apiFetch(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const isAdminPath =
+    path.startsWith('/api/admin') ||
+    (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
+  if (isAdminPath && !headers.has('Authorization')) {
+    const adminToken = getAdminToken();
+    if (adminToken) headers.set('Authorization', `Bearer ${adminToken}`);
+  }
   return fetch(apiUrl(path), {
     credentials: 'include',
     ...init,
-    headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(init.headers || {}),
-    },
+    headers,
   });
 }
 

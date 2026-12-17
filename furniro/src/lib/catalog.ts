@@ -3,6 +3,7 @@ import type { Product } from './types';
 
 export type ProductDetails = {
   sku: string;
+  dimensions: string;
   rating: number;
   reviewCount: number;
   summary: string;
@@ -75,8 +76,11 @@ export function productDetails(p: Product, catalog: Product[]): ProductDetails {
   const others = catalog.filter((x) => x.image !== p.image && !sameCategory.includes(x));
   const gallery = [p.image, ...new Set([...sameCategory, ...others].map((x) => x.image))].slice(0, 4);
 
+  const dimensions = p.dimensions?.trim() || `${80 + (h % 120)} × ${45 + (h % 50)} × ${40 + (h % 60)} cm`;
+
   return {
     sku: p.sku || `MG-${p.id.slice(0, 4).toUpperCase()}`,
+    dimensions,
     rating: 4.5 + ((h % 3) * 0.25 > 0.5 ? 0.5 : (h % 3) * 0.25),
     reviewCount: 3 + (h % 6),
     summary: c.summary,
@@ -91,7 +95,7 @@ export function productDetails(p: Product, catalog: Product[]): ProductDetails {
     specs: [
       { label: 'Danh mục', value: categoryLabel(p) },
       { label: 'Chất liệu', value: c.material },
-      { label: 'Kích thước', value: `${80 + (h % 120)} × ${45 + (h % 50)} × ${40 + (h % 60)} cm` },
+      { label: 'Kích thước (D × R × C)', value: dimensions },
       { label: 'Trọng lượng', value: `${4 + (h % 40)} kg` },
       { label: 'Lắp đặt', value: h % 2 ? 'Miễn phí lắp đặt tận nơi' : 'Giao nguyên khối sẵn dùng' },
       { label: 'Bảo hành', value: '24 tháng chính hãng' },
@@ -138,57 +142,3 @@ export const sampleReviews = [
     text: 'Đặt vào phòng khách nhìn sang hẳn lên. Chất vải dễ vệ sinh và cực kỳ thoáng mát.',
   },
 ];
-
-const groupLabels = {
-  'Thông tin chung': [
-    'Bộ sản phẩm gồm',
-    'Mã mẫu',
-    'Chất liệu phụ',
-    'Kiểu dáng',
-    'Chất liệu bọc',
-    'Tông màu chủ đạo',
-  ],
-  'Đặc điểm sản phẩm': ['Chất liệu đệm', 'Bề mặt hoàn thiện', 'Tựa đầu điều chỉnh', 'Tải trọng tối đa', 'Xuất xứ'],
-  'Kích thước': ['Chiều rộng', 'Chiều cao', 'Chiều sâu', 'Trọng lượng', 'Chiều cao mặt ngồi', 'Chiều cao chân'],
-  'Bảo hành': [
-    'Thời hạn bảo hành',
-    'Hình thức bảo hành',
-    'Phạm vi bảo hành',
-    'Không bao gồm',
-    'Bảo hành tận nhà',
-  ],
-} as const;
-
-export const compareGroups = Object.entries(groupLabels).map(([title, labels]) => ({ title, labels: [...labels] }));
-
-export function compareSpecs(p: Product): Record<string, string> {
-  const h = hash(p.id);
-  const pick = <T>(list: readonly T[], salt = 0) => list[(h >>> salt) % list.length];
-  const seats = p.category === 'living' || p.category === 'dining';
-  const cm = (base: number, spread: number, salt: number) => `${(base + ((h >>> salt) % spread)).toFixed(0)} cm`;
-  const na = '—';
-  return {
-    'Bộ sản phẩm gồm': pick([`1 ${p.description.toLowerCase()}`, `1 ${p.name}, bộ phụ kiện lắp đặt`, `1 ${p.name}, sổ hướng dẫn bảo quản`]),
-    'Mã mẫu': p.sku || `MG${100 + (h % 900)}`,
-    'Chất liệu phụ': pick(['Gỗ sồi tự nhiên', 'Gỗ tần bì', 'Thép sơn tĩnh điện', 'Mây tự nhiên'], 1),
-    'Kiểu dáng': seats ? pick(['Chữ L hiện đại', 'Băng thẳng', 'Module linh hoạt'], 2) : 'Độc lập',
-    'Chất liệu bọc': seats || p.category === 'bedroom' ? pick(['Vải linen cao cấp', 'Nỉ dệt thô', 'Nhung mịn'], 3) : na,
-    'Tông màu chủ đạo': pick(['Vàng gỗ tự nhiên', 'Kem yến mạch', 'Xám than', 'Nâu cát'], 4),
-    'Chất liệu đệm': seats || p.category === 'bedroom' ? pick(['Mút D40 đàn hồi cao', 'Mút + Lông vũ', 'Lò xo túi độc lập'], 5) : na,
-    'Bề mặt hoàn thiện': pick(['Sơn mờ tự nhiên', 'Sơn Satin', 'Dầu lau gỗ hữu cơ'], 6),
-    'Tựa đầu điều chỉnh': seats ? pick(['Không', 'Có'], 7) : na,
-    'Tải trọng tối đa': seats || p.category === 'bedroom' ? `${200 + (h % 15) * 10} kg` : na,
-    'Xuất xứ': pick(['Việt Nam', 'Việt Nam (Gỗ nhập khẩu Bắc Mỹ)', 'Đan Mạch'], 8),
-    'Chiều rộng': cm(seats ? 180 : 45, seats ? 90 : 50, 9),
-    'Chiều cao': cm(seats ? 75 : 35, 35, 10),
-    'Chiều sâu': cm(seats ? 80 : 30, 60, 11),
-    'Trọng lượng': `${5 + (h % 55)} kg`,
-    'Chiều cao mặt ngồi': seats ? cm(42, 6, 12) : na,
-    'Chiều cao chân': seats || p.category === 'bedroom' ? cm(12, 10, 13) : na,
-    'Thời hạn bảo hành': '24 tháng chính hãng Mộc Gia',
-    'Hình thức bảo hành': 'Liên hệ hotline 1900 6868 hoặc email lienhe@mocgia.vn',
-    'Phạm vi bảo hành': 'Lỗi kết cấu khung gỗ, đường may và phụ kiện kỹ thuật từ nhà sản xuất',
-    'Không bao gồm': 'Hư hỏng do sử dụng sai mục đích, va đập mạnh hoặc hao mòn tự nhiên',
-    'Bảo hành tận nhà': pick(['12 tháng', '24 tháng'], 14),
-  };
-}

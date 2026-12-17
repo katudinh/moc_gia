@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from '@hummingbirdui/react';
-import { Minus, Plus, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
+import { Minus, Plus, RotateCcw, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import type { Product } from '@/lib/types';
 import type { ProductDetails } from '@/lib/catalog';
@@ -19,19 +19,19 @@ type Props = { product: Product; details: ProductDetails; category: string };
 export function ProductHero({ product, details, category }: Props) {
   const router = useRouter();
   const { user } = useAuth();
-  const { addToCart, toggleCompare, compare, setCartOpen } = useStore();
+  const { addToCart, setCartOpen } = useStore();
   const [active, setActive] = React.useState(0);
   const [size, setSize] = React.useState(details.sizes[0]);
   const [color, setColor] = React.useState(details.colors[0].name);
   const [qty, setQty] = React.useState(1);
   const [shareUrl, setShareUrl] = React.useState('');
-  const compared = compare.includes(product.id);
 
   React.useEffect(() => setShareUrl(window.location.href), []);
   const share = (base: string) => base + encodeURIComponent(shareUrl);
 
   const meta = [
     { label: 'Mã SKU', value: details.sku },
+    { label: 'Kích thước', value: details.dimensions },
     { label: 'Danh mục', value: category },
     { label: 'Từ khóa', value: details.tags.join(', ') },
   ];
@@ -99,7 +99,9 @@ export function ProductHero({ product, details, category }: Props) {
           <p className="mt-[1.125rem] mb-0 max-w-[30rem] text-sm leading-[1.6] text-black">{details.summary}</p>
 
           <fieldset className="mt-[1.375rem]">
-            <legend className="float-none mb-3 text-sm text-[#9f9f9f]">Kích thước</legend>
+            <legend className="float-none mb-3 text-sm text-[#9f9f9f]">
+              Kích thước · <span className="font-medium text-black">{details.dimensions}</span>
+            </legend>
             <div className="flex flex-wrap gap-3">
               {details.sizes.map((s) => (
                 <label key={s} className="cursor-pointer">
@@ -145,8 +147,8 @@ export function ProductHero({ product, details, category }: Props) {
             </div>
           </fieldset>
 
-          <div className="mt-8 flex flex-wrap gap-3 sm:gap-[1.125rem]">
-            <div className="flex h-16 w-[7.6875rem] items-center justify-between rounded-[0.625rem] border border-[#9f9f9f] px-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3.5">
+            <div className="flex h-13 w-[7.5rem] items-center justify-between rounded-xl border border-[#d4cec3] bg-white px-2.5">
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -162,7 +164,7 @@ export function ProductHero({ product, details, category }: Props) {
                 max={99}
                 value={qty}
                 onChange={(e) => setQty(Math.min(99, Math.max(1, Number(e.target.value) || 1)))}
-                className="w-8 [appearance:textfield] border-0 bg-transparent p-0 text-center font-medium text-black focus:outline-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-8 [appearance:textfield] border-0 bg-transparent p-0 text-center font-semibold text-black focus:outline-none [&::-webkit-inner-spin-button]:appearance-none"
                 aria-label="Số lượng"
               />
               <button
@@ -176,8 +178,8 @@ export function ProductHero({ product, details, category }: Props) {
             </div>
             <button
               type="button"
-              disabled={product.stock <= 0}
-              className="btn h-16 grow rounded-[0.9375rem] border-black bg-transparent px-6 text-lg font-medium text-black hover:bg-black hover:text-white disabled:opacity-40 xl:w-[13.4375rem] xl:grow-0"
+              disabled={product.stock <= 0 || product.discontinued}
+              className="btn h-13 min-w-[14rem] grow rounded-xl px-7 text-base font-semibold btn-primary disabled:opacity-40 sm:grow-0"
               onClick={() => {
                 if (!user) {
                   toast.error('Vui lòng đăng nhập để thêm sản phẩm và mua hàng.');
@@ -191,40 +193,28 @@ export function ProductHero({ product, details, category }: Props) {
                 });
               }}
             >
-              {product.stock > 0 ? 'Thêm vào giỏ' : 'Tạm hết hàng'}
-            </button>
-            <button
-              type="button"
-              aria-pressed={compared}
-              className="btn h-16 w-full rounded-[0.9375rem] border-black bg-transparent px-6 text-lg font-medium text-black hover:bg-black hover:text-white aria-pressed:border-primary aria-pressed:text-primary aria-pressed:hover:bg-primary aria-pressed:hover:text-white xl:w-[12.5rem]"
-              onClick={() => {
-                const added = toggleCompare(product.id);
-                toast(added ? `Đã thêm ${product.name} vào so sánh` : `Đã bỏ ${product.name} khỏi so sánh`);
-              }}
-            >
-              {compared ? (
-                'Đang so sánh'
-              ) : (
-                <>
-                  <Plus className="size-5" aria-hidden="true" /> So sánh
-                </>
-              )}
+              <ShoppingBag className="size-5" aria-hidden="true" />
+              {product.discontinued ? 'Đã ngừng bán' : product.stock > 0 ? 'Thêm vào giỏ' : 'Tạm hết hàng'}
             </button>
           </div>
 
           <ul className="mt-6 mb-0 flex list-none flex-wrap gap-x-6 gap-y-2 ps-0 text-sm text-[#666]">
             <li className="flex items-center gap-2">
               <span
-                className={`size-2 rounded-full ${product.stock > 0 ? 'bg-info' : 'bg-danger'}`}
+                className={`size-2 rounded-full ${!product.discontinued && product.stock > 0 ? 'bg-info' : 'bg-danger'}`}
                 aria-hidden="true"
               />
-              {product.stock > 0 ? `Còn ${product.stock} sản phẩm trong kho` : 'Tạm hết hàng'}
+              {product.discontinued
+                ? 'Sản phẩm đã ngừng kinh doanh'
+                : product.stock > 0
+                  ? `Còn ${product.stock} sản phẩm trong kho`
+                  : 'Tạm hết hàng'}
             </li>
             <li className="flex items-center gap-2">
-              <Truck className="size-4 text-primary" aria-hidden="true" /> Miễn phí giao đơn từ 5.000.000 ₫
+              <Truck className="size-4 text-primary" aria-hidden="true" /> Miễn phí giao đơn từ 500.000 ₫
             </li>
             <li className="flex items-center gap-2">
-              <RotateCcw className="size-4 text-primary" aria-hidden="true" /> Đổi trả trong 30 ngày
+              <RotateCcw className="size-4 text-primary" aria-hidden="true" /> Hỗ trợ trả hàng trong 7 ngày
             </li>
             <li className="flex items-center gap-2">
               <ShieldCheck className="size-4 text-primary" aria-hidden="true" /> Bảo hành 24 tháng

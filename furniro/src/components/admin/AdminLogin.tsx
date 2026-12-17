@@ -4,9 +4,11 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, setAdminToken } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 export function AdminLogin({ onSuccess }: { onSuccess: (email: string) => void }) {
+  const { setAdminUser } = useAuth();
   const [email, setEmail] = React.useState('admin@mocgia.vn');
   const [password, setPassword] = React.useState('admin123');
   const [error, setError] = React.useState<string | null>(null);
@@ -21,12 +23,20 @@ export function AdminLogin({ onSuccess }: { onSuccess: (email: string) => void }
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
-      const json = (await res.json()) as { authenticated?: boolean; user?: { email: string }; error?: string };
+      const json = (await res.json()) as {
+        authenticated?: boolean;
+        user?: { email: string };
+        token?: string;
+        error?: string;
+      };
       if (!res.ok || !json.authenticated) {
         setError(json.error || 'Đăng nhập thất bại.');
         return;
       }
-      onSuccess(json.user?.email || email);
+      const adminEmail = json.user?.email || email;
+      setAdminToken(json.token);
+      setAdminUser({ email: adminEmail });
+      onSuccess(adminEmail);
     } catch {
       setError('Không thể kết nối máy chủ.');
     } finally {

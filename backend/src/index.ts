@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.js';
@@ -9,20 +9,30 @@ import { contactsRouter } from './routes/contacts.js';
 import { newsletterRouter } from './routes/newsletter.js';
 import { adminRouter } from './routes/admin.js';
 import { couponsRouter } from './routes/coupons.js';
+import { paymentsRouter } from './routes/payments.js';
 import { isSmtpConfigured } from './services/mailer.js';
+import { isVnpayConfigured } from './services/vnpay.js';
 
 const app = express();
+app.set('trust proxy', 1);
+
 const PORT = Number(process.env.PORT || 4000);
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
+const RAW_FRONTEND_URLS = (process.env.FRONTEND_URL || 'http://localhost:3000')
+  .split(',')
+  .map((u) => u.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const ALLOWED_ORIGINS = Array.from(
+  new Set([...RAW_FRONTEND_URLS, 'http://127.0.0.1:3000', 'http://localhost:3000']),
+);
 
 app.use(
   cors({
-    origin: [FRONTEND_URL, 'http://127.0.0.1:3000', 'http://localhost:3000'],
+    origin: ALLOWED_ORIGINS,
     credentials: true,
   }),
 );
 app.use(cookieParser());
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -30,6 +40,7 @@ app.get('/api/health', (_req, res) => {
     service: 'mocgia-backend',
     smtpConfigured: isSmtpConfigured(),
     googleOAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
+    vnpayConfigured: isVnpayConfigured(),
     timestamp: new Date().toISOString(),
   });
 });
@@ -37,6 +48,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/orders', ordersRouter);
+app.use('/api/payments', paymentsRouter);
 app.use('/api/contacts', contactsRouter);
 app.use('/api/newsletter', newsletterRouter);
 app.use('/api/coupons', couponsRouter);
@@ -46,9 +58,44 @@ app.use((_req, res) => {
   res.status(404).json({ error: 'API endpoint không tồn tại.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`\n🚀 Mộc Gia Backend API đang chạy tại http://localhost:${PORT}`);
-  console.log(`   - CORS Frontend: ${FRONTEND_URL}`);
-  console.log(`   - Gmail SMTP:    ${isSmtpConfigured() ? 'Đã cấu hình (gửi mail thật)' : 'Chưa cấu hình (lưu Email Log nội bộ)'}`);
-  console.log(`   - Google OAuth:  ${process.env.GOOGLE_CLIENT_ID ? 'Đã cấu hình Client ID' : 'Chế độ Gmail thử nghiệm'}\n`);
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Dữ liệu JSON gửi lên không hợp lệ.' });
+    return;
+  }
+  if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.too.large') {
+    res.status(413).json({ error: 'Dữ liệu gửi lên vượt quá dung lượng cho phép (tối đa 6MB).' });
+    return;
+  }
+  console.error('[Backend Error]', err);
+  res.status(500).json({ error: 'Đã xảy ra lỗi nội bộ máy chủ. Vui lòng thử lại sau.' });
 });
+
+const server = app.listen(PORT, () => {
+  console.log(`\n🚀 Mộc Gia Backend API đang chạy tại http://localhost:${PORT}`);
+  console.log(`   - CORS Frontend: ${ALLOWED_ORIGINS.join(', ')}`);
+  console.log(`   - Gmail SMTP:    ${isSmtpConfigured() ? 'Đã cấu hình (gửi mail thật)' : 'Chưa cấu hình (lưu Email Log nội bộ)'}`);
+  console.log(`   - Google OAuth:  ${process.env.GOOGLE_CLIENT_ID ? 'Đã cấu hình Client ID' : 'Chế độ Gmail thử nghiệm'}`);
+  console.log(`   - VNPAY:         ${isVnpayConfigured() ? 'VNPAY Sandbox thật' : 'Chế độ VNPAY Demo'}\n`);
+});
+
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(
+      `\n❌ Cổng ${PORT} đang bị tiến trình khác sử dụng (EADDRINUSE).` +
+        `\n   Hãy tắt terminal npm run dev cũ hoặc chạy: docker compose down` +
+        `\n   Hoặc PowerShell: Get-NetTCPConnection -LocalPort ${PORT} -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }\n`,
+    );
+    process.exit(1);
+  }
+  console.error('[Backend Server Error]', err);
+  process.exit(1);
+});
+
+function gracefulShutdown() {
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+
+process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', gracefulShutdown);

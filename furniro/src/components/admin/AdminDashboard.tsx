@@ -9,18 +9,22 @@ import {
   BadgeCheck,
   Banknote,
   CalendarClock,
-  CheckCircle2,
+  ClipboardList,
+  CreditCard,
   Eye,
   EyeOff,
   ExternalLink,
   Inbox,
   LayoutDashboard,
+  Lock,
   LogOut,
   Mail,
   Menu,
   MessageSquareReply,
   Package,
+  PauseCircle,
   Pencil,
+  PlayCircle,
   Plus,
   RefreshCw,
   Search,
@@ -29,39 +33,57 @@ import {
   Star,
   Tag,
   Trash2,
+  Undo2,
+  Unlock,
   Users,
   X,
 } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
 import { Stars } from '@/components/product/Stars';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, clearAdminToken } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 import { categoryList } from '@/lib/data';
 import { formatDate, formatPrice } from '@/lib/format';
 import { useStore } from '@/lib/cart';
 import type {
+  AdminCustomerItem,
   AdminReviewItem,
-  ContactMessage,
+  AuditLog,
   Coupon,
   EmailLog,
   Order,
   OrderStatus,
+  PaymentTransaction,
   Product,
   ProductReviewSummary,
-  PublicUser,
+  ReturnRequest,
   Subscriber,
 } from '@/lib/types';
 import { AdminLogin } from './AdminLogin';
 import { CouponModal } from './CouponModal';
 import { OrderDetailModal, orderStatusLabels } from './OrderDetailModal';
 import { ProductModal } from './ProductModal';
+import { ReturnsPanel } from './ReturnsPanel';
 
-type TabId = 'overview' | 'products' | 'orders' | 'reviews' | 'coupons' | 'customers' | 'messages';
+type TabId =
+  | 'overview'
+  | 'products'
+  | 'orders'
+  | 'returns'
+  | 'payments'
+  | 'reviews'
+  | 'coupons'
+  | 'customers'
+  | 'audit'
+  | 'messages';
 
 type AdminStats = {
   totalRevenue: number;
   totalOrders: number;
   pendingOrders: number;
+  pendingReturns: number;
   totalProducts: number;
+  discontinuedCount: number;
   totalCustomers: number;
   totalReviews: number;
   activeCoupons: number;
@@ -76,6 +98,13 @@ type AdminStats = {
 
 const categoryName = (id: string) => categoryList.find((c) => c.id === id)?.label ?? id;
 
+const payTxStatusMap = {
+  pending: { label: 'Chờ xử lý', className: 'bg-amber-100 text-amber-800' },
+  succeeded: { label: 'Thành công', className: 'bg-emerald-100 text-emerald-800' },
+  failed: { label: 'Thất bại', className: 'bg-rose-100 text-rose-800' },
+  refunded: { label: 'Đã hoàn tiền', className: 'bg-blue-100 text-blue-800' },
+} as const;
+
 function getCouponStatus(c: Coupon) {
   if (!c.active) return { label: 'Tạm tắt', className: 'bg-neutral-200 text-neutral-700' };
   if (new Date(c.expiresAt).getTime() < Date.now()) {
@@ -89,6 +118,7 @@ function getCouponStatus(c: Coupon) {
 
 export function AdminDashboard() {
   const { refreshProducts } = useStore();
+  const { setAdminUser } = useAuth();
   const [authChecked, setAuthChecked] = React.useState(false);
   const [user, setUser] = React.useState<{ email: string } | null>(null);
   const [tab, setTab] = React.useState<TabId>('overview');
@@ -98,14 +128,17 @@ export function AdminDashboard() {
   const [stats, setStats] = React.useState<AdminStats | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [orders, setOrders] = React.useState<Order[]>([]);
+  const [returnsList, setReturnsList] = React.useState<ReturnRequest[]>([]);
+  const [payments, setPayments] = React.useState<PaymentTransaction[]>([]);
   const [coupons, setCoupons] = React.useState<Coupon[]>([]);
   const [reviews, setReviews] = React.useState<AdminReviewItem[]>([]);
   const [reviewSummaries, setReviewSummaries] = React.useState<ProductReviewSummary[]>([]);
   const [selectedReviewProduct, setSelectedReviewProduct] = React.useState<string>('all');
   const [replyDrafts, setReplyDrafts] = React.useState<Record<string, string>>({});
-  const [customers, setCustomers] = React.useState<PublicUser[]>([]);
+  const [customers, setCustomers] = React.useState<AdminCustomerItem[]>([]);
   const [emails, setEmails] = React.useState<EmailLog[]>([]);
-  const [contacts, setContacts] = React.useState<ContactMessage[]>([]);
+  const [auditLogs, setAuditLogs] = React.useState<AuditLog[]>([]);
+  const [auditFilter, setAuditFilter] = React.useState('all');
   const [subscribers, setSubscribers] = React.useState<Subscriber[]>([]);
 
   const [productSearch, setProductSearch] = React.useState('');
@@ -120,35 +153,49 @@ export function AdminDashboard() {
     apiFetch('/api/admin/auth', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : { authenticated: false }))
       .then((json: { authenticated?: boolean; user?: { email: string } | null }) => {
-        setUser(json.authenticated && json.user ? json.user : null);
+        if (json.authenticated && json.user) {
+          setUser(json.user);
+          setAdminUser(json.user);
+        } else {
+          clearAdminToken();
+          setUser(null);
+          setAdminUser(null);
+        }
       })
       .catch(() => setUser(null))
       .finally(() => setAuthChecked(true));
-  }, []);
+  }, [setAdminUser]);
 
   const loadAll = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [statsRes, prodRes, ordRes, cpRes, revRes, usrRes, mailRes, ctRes, subRes] = await Promise.all([
-        apiFetch('/api/admin/stats', { cache: 'no-store' }),
-        apiFetch('/api/products', { cache: 'no-store' }),
-        apiFetch('/api/orders', { cache: 'no-store' }),
-        apiFetch('/api/coupons', { cache: 'no-store' }),
-        apiFetch('/api/admin/reviews', { cache: 'no-store' }),
-        apiFetch('/api/admin/users', { cache: 'no-store' }),
-        apiFetch('/api/admin/emails', { cache: 'no-store' }),
-        apiFetch('/api/contacts', { cache: 'no-store' }),
-        apiFetch('/api/newsletter', { cache: 'no-store' }),
-      ]);
+      const [statsRes, prodRes, ordRes, retRes, payRes, cpRes, revRes, usrRes, mailRes, audRes, subRes] =
+        await Promise.all([
+          apiFetch('/api/admin/stats', { cache: 'no-store' }),
+          apiFetch('/api/products?includeDiscontinued=1', { cache: 'no-store' }),
+          apiFetch('/api/orders', { cache: 'no-store' }),
+          apiFetch('/api/admin/returns', { cache: 'no-store' }),
+          apiFetch('/api/payments', { cache: 'no-store' }),
+          apiFetch('/api/coupons', { cache: 'no-store' }),
+          apiFetch('/api/admin/reviews', { cache: 'no-store' }),
+          apiFetch('/api/admin/users', { cache: 'no-store' }),
+          apiFetch('/api/admin/emails', { cache: 'no-store' }),
+          apiFetch('/api/admin/audit', { cache: 'no-store' }),
+          apiFetch('/api/newsletter', { cache: 'no-store' }),
+        ]);
 
       if (statsRes.status === 401) {
+        clearAdminToken();
         setUser(null);
+        setAdminUser(null);
         return;
       }
 
       if (statsRes.ok) setStats((await statsRes.json()) as AdminStats);
       if (prodRes.ok) setProducts(((await prodRes.json()) as { products: Product[] }).products);
       if (ordRes.ok) setOrders(((await ordRes.json()) as { orders: Order[] }).orders);
+      if (retRes.ok) setReturnsList(((await retRes.json()) as { returns: ReturnRequest[] }).returns);
+      if (payRes.ok) setPayments(((await payRes.json()) as { payments: PaymentTransaction[] }).payments);
       if (cpRes.ok) setCoupons(((await cpRes.json()) as { coupons: Coupon[] }).coupons);
       if (revRes.ok) {
         const revData = (await revRes.json()) as {
@@ -158,9 +205,9 @@ export function AdminDashboard() {
         setReviews(revData.reviews);
         setReviewSummaries(revData.productSummaries);
       }
-      if (usrRes.ok) setCustomers(((await usrRes.json()) as { users: PublicUser[] }).users);
+      if (usrRes.ok) setCustomers(((await usrRes.json()) as { users: AdminCustomerItem[] }).users);
       if (mailRes.ok) setEmails(((await mailRes.json()) as { emails: EmailLog[] }).emails);
-      if (ctRes.ok) setContacts(((await ctRes.json()) as { contacts: ContactMessage[] }).contacts);
+      if (audRes.ok) setAuditLogs(((await audRes.json()) as { logs: AuditLog[] }).logs);
       if (subRes.ok) setSubscribers(((await subRes.json()) as { subscribers: Subscriber[] }).subscribers);
     } catch {
       toast.error('Không thể tải dữ liệu từ Backend API (cổng 4000).');
@@ -175,12 +222,31 @@ export function AdminDashboard() {
 
   async function handleLogout() {
     await apiFetch('/api/admin/auth', { method: 'DELETE' });
+    clearAdminToken();
     setUser(null);
+    setAdminUser(null);
     toast('Đã đăng xuất khỏi trang quản trị.');
   }
 
+  async function handleToggleDiscontinued(p: Product) {
+    const next = !p.discontinued;
+    const res = await apiFetch(`/api/products/${p.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ discontinued: next }),
+    });
+    if (res.ok) {
+      toast.success(
+        next ? `Đã ngừng bán "${p.name}" (ẩn khỏi cửa hàng, giữ lịch sử đơn)` : `Đã mở bán lại "${p.name}"`,
+      );
+      await loadAll();
+      void refreshProducts();
+    } else {
+      toast.error('Không thể thay đổi trạng thái bán.');
+    }
+  }
+
   async function handleDeleteProduct(p: Product) {
-    if (!window.confirm(`Bạn có chắc muốn xóa sản phẩm "${p.name}"?`)) return;
+    if (!window.confirm(`Bạn có chắc muốn xóa vĩnh viễn sản phẩm "${p.name}"? (Nếu muốn giữ lịch sử, hãy dùng Ngừng bán)`)) return;
     const res = await apiFetch(`/api/products/${p.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast.success(`Đã xóa sản phẩm ${p.name}`);
@@ -270,55 +336,65 @@ export function AdminDashboard() {
     }
   }
 
-  async function handleContactToggle(msg: ContactMessage) {
-    const nextStatus = msg.status === 'unread' ? 'replied' : 'unread';
-    const res = await apiFetch(`/api/contacts/${msg.id}`, {
+  async function handleToggleCustomerLock(c: AdminCustomerItem) {
+    const next = !c.disabled;
+    const res = await apiFetch(`/api/admin/users/${c.id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: nextStatus }),
+      body: JSON.stringify({ disabled: next }),
     });
     if (res.ok) {
-      toast.success(nextStatus === 'replied' ? 'Đã đánh dấu đã phản hồi' : 'Đã chuyển lại chưa đọc');
+      toast.success(next ? `Đã khóa tài khoản ${c.email}` : `Đã mở khóa tài khoản ${c.email}`);
       await loadAll();
     }
   }
 
-  async function handleDeleteContact(id: string) {
-    if (!window.confirm('Xóa tin nhắn liên hệ này?')) return;
-    const res = await apiFetch(`/api/contacts/${id}`, { method: 'DELETE' });
+  async function handleDeleteCustomer(c: AdminCustomerItem) {
+    const warning =
+      c.orderCount > 0
+        ? `Bạn có chắc muốn xóa tài khoản "${c.fullName}" (${c.email})?\nTài khoản này có ${c.orderCount} đơn hàng (lịch sử đơn hàng vẫn được giữ nguyên).`
+        : `Bạn có chắc muốn xóa vĩnh viễn tài khoản "${c.fullName}" (${c.email})?`;
+    if (!window.confirm(warning)) return;
+    const res = await apiFetch(`/api/admin/users/${c.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast.success('Đã xóa tin nhắn.');
+      toast.success(`Đã xóa tài khoản ${c.email}`);
       await loadAll();
+    } else {
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      toast.error(json.error || 'Không thể xóa tài khoản.');
     }
   }
 
-  if (!authChecked) {
-    return <div className="min-h-screen bg-sand" aria-busy="true" />;
-  }
-
-  if (!user) {
-    return <AdminLogin onSuccess={(email) => setUser({ email })} />;
-  }
+  if (!authChecked) return <div className="min-h-screen bg-sand" aria-busy="true" />;
+  if (!user) return <AdminLogin onSuccess={(email) => setUser({ email })} />;
 
   const filteredProducts = products.filter((p) => {
     const matchCat = productCat === 'all' || p.category === productCat;
     const q = productSearch.trim().toLowerCase();
     const matchQ =
-      !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      p.sku.toLowerCase().includes(q) ||
+      (p.dimensions?.toLowerCase().includes(q) ?? false);
     return matchCat && matchQ;
   });
 
   const filteredOrders = orders.filter((o) => orderFilter === 'all' || o.status === orderFilter);
   const filteredReviews =
     selectedReviewProduct === 'all' ? reviews : reviews.filter((r) => r.productId === selectedReviewProduct);
+  const filteredAudit = auditFilter === 'all' ? auditLogs : auditLogs.filter((a) => a.entityType === auditFilter);
 
   const navItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
     { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
-    { id: 'products', label: 'Sản phẩm', icon: Package, badge: stats?.totalProducts },
+    { id: 'products', label: 'Sản phẩm & Kho', icon: Package, badge: stats?.totalProducts },
     { id: 'orders', label: 'Đơn hàng', icon: ShoppingBag, badge: stats?.pendingOrders || undefined },
+    { id: 'returns', label: 'Trả hàng & Hoàn tiền', icon: Undo2, badge: stats?.pendingReturns || undefined },
+    { id: 'payments', label: 'Giao dịch thanh toán', icon: CreditCard, badge: payments.length || undefined },
     { id: 'reviews', label: 'Đánh giá sản phẩm', icon: Star, badge: reviews.length || undefined },
     { id: 'coupons', label: 'Mã giảm giá', icon: Tag, badge: stats?.activeCoupons || undefined },
-    { id: 'customers', label: 'Khách hàng & Email', icon: Inbox, badge: emails.length || undefined },
-    { id: 'messages', label: 'Liên hệ & Bản tin', icon: Mail, badge: stats?.unreadContacts || undefined },
+    { id: 'customers', label: 'Khách hàng & Email', icon: Inbox, badge: customers.length || undefined },
+    { id: 'audit', label: 'Nhật ký Audit', icon: ClipboardList },
+    { id: 'messages', label: 'Đăng ký bản tin', icon: Mail, badge: subscribers.length || undefined },
   ];
 
   const maxCatRevenue = Math.max(1, ...(stats?.categoryBreakdown.map((c) => c.revenue) ?? [1]));
@@ -350,7 +426,7 @@ export function AdminDashboard() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-4" aria-label="Điều hướng quản trị">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3.5" aria-label="Điều hướng quản trị">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -362,13 +438,13 @@ export function AdminDashboard() {
                   setTab(item.id);
                   setSidebarOpen(false);
                 }}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
+                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   active ? 'bg-primary text-white shadow-xs' : 'text-highlight hover:bg-highlight hover:text-black'
                 }`}
               >
-                <span className="flex items-center gap-3">
-                  <Icon className="size-4" />
-                  {item.label}
+                <span className="flex items-center gap-2.5">
+                  <Icon className="size-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                 </span>
                 {item.badge != null && item.badge > 0 && (
                   <span
@@ -418,7 +494,7 @@ export function AdminDashboard() {
                 {navItems.find((n) => n.id === tab)?.label}
               </h1>
               <p className="mb-0 hidden text-xs text-subtle sm:block">
-                Hệ thống quản trị Mộc Gia · Sản phẩm, Đơn hàng, Đánh giá &amp; Ưu đãi
+                Vận hành thương mại điện tử Mộc Gia · Đơn hàng, VNPAY, Trả hàng &amp; Nhật ký Audit
               </p>
             </div>
           </div>
@@ -468,21 +544,21 @@ export function AdminDashboard() {
                   icon={Banknote}
                 />
                 <KpiCard
-                  title="Sản phẩm & Đánh giá"
+                  title="Sản phẩm & Kho"
                   value={`${stats.totalProducts} SP`}
-                  sub={`${stats.totalReviews} đánh giá · ${stats.lowStockCount} sắp hết hàng`}
+                  sub={`${stats.discontinuedCount} ngừng bán · ${stats.lowStockCount} sắp hết`}
                   icon={Package}
                 />
                 <KpiCard
-                  title="Mã ưu đãi đang chạy"
-                  value={String(stats.activeCoupons)}
-                  sub={`Tổng ${coupons.length} mã giảm giá`}
-                  icon={Tag}
+                  title="Trả hàng & Ưu đãi"
+                  value={`${stats.pendingReturns} yêu cầu`}
+                  sub={`${stats.activeCoupons} mã giảm giá đang hiệu lực`}
+                  icon={Undo2}
                 />
                 <KpiCard
                   title="Khách hàng & Email"
                   value={String(stats.totalCustomers)}
-                  sub={`${stats.totalEmailsSent} email OTP & đơn hàng đã gửi`}
+                  sub={`${stats.totalEmailsSent} email · ${stats.totalReviews} đánh giá`}
                   icon={Users}
                 />
               </div>
@@ -574,7 +650,7 @@ export function AdminDashboard() {
                         ))}
                       </ul>
                     ) : (
-                      <p className="mb-0 text-sm text-subtle">Tất cả sản phẩm đều còn đủ hàng trong kho.</p>
+                      <p className="mb-0 text-sm text-subtle">Tất cả sản phẩm đang bán đều còn đủ hàng.</p>
                     )}
                   </section>
                 </div>
@@ -582,7 +658,7 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ==================== PRODUCTS TAB ==================== */}
+          {/* ==================== PRODUCTS TAB (WITH DISCONTINUE / REOPEN) ==================== */}
           {tab === 'products' && (
             <div className="rounded-2xl border border-[#ece7dd] bg-white p-6">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
@@ -611,24 +687,28 @@ export function AdminDashboard() {
                     ))}
                   </select>
                 </div>
-                <p className="mb-0 text-sm text-subtle">Hiển thị {filteredProducts.length} sản phẩm</p>
+                <p className="mb-0 text-sm text-subtle">
+                  Hiển thị {filteredProducts.length} sản phẩm · Ngừng bán chỉ ẩn khỏi cửa hàng, giữ nguyên lịch sử đơn.
+                </p>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[46rem] text-sm">
+                <table className="w-full min-w-[54rem] text-sm">
                   <thead>
                     <tr className="border-y border-subtle bg-sand/70 text-xs text-subtle uppercase">
                       <th className="px-3 py-3 text-start font-medium">Sản phẩm</th>
                       <th className="px-3 py-3 text-start font-medium">SKU</th>
+                      <th className="px-3 py-3 text-start font-medium">Kích thước</th>
                       <th className="px-3 py-3 text-start font-medium">Danh mục</th>
                       <th className="px-3 py-3 text-start font-medium">Giá bán</th>
                       <th className="px-3 py-3 text-start font-medium">Tồn kho</th>
+                      <th className="px-3 py-3 text-start font-medium">Trạng thái</th>
                       <th className="px-3 py-3 text-end font-medium">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-subtle">
                     {filteredProducts.map((p) => (
-                      <tr key={p.id} className="hover:bg-sand/40">
+                      <tr key={p.id} className={p.discontinued ? 'bg-neutral-50/80 opacity-75' : 'hover:bg-sand/40'}>
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-3">
                             <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-highlight">
@@ -641,6 +721,7 @@ export function AdminDashboard() {
                           </div>
                         </td>
                         <td className="px-3 py-3 font-mono text-xs text-subtle">{p.sku}</td>
+                        <td className="px-3 py-3 text-xs whitespace-nowrap text-subtle">{p.dimensions || '—'}</td>
                         <td className="px-3 py-3">
                           <span className="rounded-full bg-highlight px-2.5 py-1 text-xs font-medium text-highlight">
                             {categoryName(p.category)}
@@ -660,11 +741,29 @@ export function AdminDashboard() {
                           </span>
                         </td>
                         <td className="px-3 py-3">
+                          <span
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              p.discontinued ? 'bg-neutral-200 text-neutral-700' : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {p.discontinued ? 'Ngừng bán' : 'Đang bán'}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
                           <div className="flex justify-end gap-1.5">
                             <button
                               type="button"
+                              onClick={() => void handleToggleDiscontinued(p)}
+                              title={p.discontinued ? 'Mở bán lại' : 'Ngừng bán (ẩn khỏi cửa hàng)'}
+                              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-subtle bg-white px-2.5 text-xs font-medium text-black hover:border-primary hover:text-primary"
+                            >
+                              {p.discontinued ? <PlayCircle className="size-3.5" /> : <PauseCircle className="size-3.5" />}
+                              {p.discontinued ? 'Mở bán' : 'Ngừng bán'}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setEditingProduct(p)}
-                              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-subtle text-black hover:border-primary hover:text-primary"
+                              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-subtle bg-white text-black hover:border-primary hover:text-primary"
                               aria-label={`Sửa ${p.name}`}
                             >
                               <Pencil className="size-4" />
@@ -672,7 +771,7 @@ export function AdminDashboard() {
                             <button
                               type="button"
                               onClick={() => void handleDeleteProduct(p)}
-                              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-subtle text-danger hover:border-danger hover:bg-danger-lighter"
+                              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-subtle bg-white text-danger hover:border-danger hover:bg-danger-lighter"
                               aria-label={`Xóa ${p.name}`}
                             >
                               <Trash2 className="size-4" />
@@ -708,14 +807,14 @@ export function AdminDashboard() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[52rem] text-sm">
+                <table className="w-full min-w-[56rem] text-sm">
                   <thead>
                     <tr className="border-y border-subtle bg-sand/70 text-xs text-subtle uppercase">
                       <th className="px-3 py-3 text-start font-medium">Mã đơn</th>
                       <th className="px-3 py-3 text-start font-medium">Khách hàng</th>
                       <th className="px-3 py-3 text-start font-medium">Ngày đặt</th>
-                      <th className="px-3 py-3 text-start font-medium">Sản phẩm</th>
-                      <th className="px-3 py-3 text-start font-medium">Tổng thanh toán</th>
+                      <th className="px-3 py-3 text-start font-medium">Thanh toán</th>
+                      <th className="px-3 py-3 text-start font-medium">Tổng tiền</th>
                       <th className="px-3 py-3 text-start font-medium">Trạng thái</th>
                       <th className="px-3 py-3 text-end font-medium">Thao tác</th>
                     </tr>
@@ -731,7 +830,10 @@ export function AdminDashboard() {
                           <p className="mb-0 text-xs text-subtle">{o.customer.phone}</p>
                         </td>
                         <td className="px-3 py-3.5 text-xs text-subtle">{formatDate(o.createdAt)}</td>
-                        <td className="px-3 py-3.5 text-xs">{o.items.reduce((s, i) => s + i.qty, 0)} món</td>
+                        <td className="px-3 py-3.5 text-xs">
+                          <p className="mb-0 font-medium uppercase text-black">{o.paymentMethod}</p>
+                          <span className="text-subtle">{o.paymentStatus}</span>
+                        </td>
                         <td className="px-3 py-3.5">
                           <p className="mb-0 font-semibold text-primary">{formatPrice(o.total)}</p>
                           {o.couponCode && (
@@ -783,10 +885,60 @@ export function AdminDashboard() {
             </div>
           )}
 
+          {/* ==================== RETURNS & MANUAL REFUNDS TAB ==================== */}
+          {tab === 'returns' && <ReturnsPanel returns={returnsList} onChanged={loadAll} />}
+
+          {/* ==================== PAYMENTS TAB ==================== */}
+          {tab === 'payments' && (
+            <div className="rounded-2xl border border-[#ece7dd] bg-white p-6">
+              <h2 className="mb-1 text-lg font-bold text-black">Chi tiết Giao dịch Thanh toán ({payments.length})</h2>
+              <p className="mb-5 text-xs text-subtle">
+                Lịch sử giao dịch VNPAY Sandbox, chuyển khoản ngân hàng, COD và hoàn tiền thủ công.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[54rem] text-sm">
+                  <thead>
+                    <tr className="border-y border-subtle bg-sand/70 text-xs text-subtle uppercase">
+                      <th className="px-3 py-3 text-start font-medium">Mã giao dịch</th>
+                      <th className="px-3 py-3 text-start font-medium">Đơn hàng</th>
+                      <th className="px-3 py-3 text-start font-medium">Cổng / Ngân hàng</th>
+                      <th className="px-3 py-3 text-start font-medium">Số tiền</th>
+                      <th className="px-3 py-3 text-start font-medium">Trạng thái</th>
+                      <th className="px-3 py-3 text-start font-medium">Chi tiết</th>
+                      <th className="px-3 py-3 text-start font-medium">Thời gian</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-subtle">
+                    {payments.map((p) => (
+                      <tr key={p.id} className="hover:bg-sand/40">
+                        <td className="px-3 py-3 font-mono text-xs font-semibold text-black">{p.txnRef}</td>
+                        <td className="px-3 py-3 font-semibold text-primary">#{p.orderId}</td>
+                        <td className="px-3 py-3 text-xs">
+                          <span className="font-semibold uppercase text-black">{p.method}</span>
+                          {p.bankCode && <span className="ms-1.5 text-subtle">({p.bankCode})</span>}
+                        </td>
+                        <td className="px-3 py-3 font-semibold text-black">{formatPrice(p.amount)}</td>
+                        <td className="px-3 py-3">
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${payTxStatusMap[p.status].className}`}>
+                            {payTxStatusMap[p.status].label}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-subtle">
+                          {p.note || '—'}
+                          {p.providerTransactionNo && <span className="block font-mono">VNP No: {p.providerTransactionNo}</span>}
+                        </td>
+                        <td className="px-3 py-3 text-xs text-subtle">{formatDate(p.updatedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* ==================== REVIEWS PER PRODUCT TAB ==================== */}
           {tab === 'reviews' && (
             <div className="grid gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
-              {/* Left: Product selector list */}
               <section className="self-start rounded-2xl border border-[#ece7dd] bg-white p-4">
                 <h2 className="mb-3 px-2 text-base font-bold text-black">Chọn theo sản phẩm</h2>
                 <div className="max-h-[38rem] space-y-1.5 overflow-y-auto">
@@ -794,15 +946,11 @@ export function AdminDashboard() {
                     type="button"
                     onClick={() => setSelectedReviewProduct('all')}
                     className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                      selectedReviewProduct === 'all'
-                        ? 'bg-primary text-white'
-                        : 'text-highlight hover:bg-sand'
+                      selectedReviewProduct === 'all' ? 'bg-primary text-white' : 'text-highlight hover:bg-sand'
                     }`}
                   >
                     <span>Tất cả sản phẩm</span>
-                    <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-semibold">
-                      {reviews.length}
-                    </span>
+                    <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-semibold">{reviews.length}</span>
                   </button>
                   {reviewSummaries
                     .slice()
@@ -813,9 +961,7 @@ export function AdminDashboard() {
                         type="button"
                         onClick={() => setSelectedReviewProduct(p.id)}
                         className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-start transition-colors ${
-                          selectedReviewProduct === p.id
-                            ? 'bg-primary text-white'
-                            : 'text-highlight hover:bg-sand'
+                          selectedReviewProduct === p.id ? 'bg-primary text-white' : 'text-highlight hover:bg-sand'
                         }`}
                       >
                         <div className="size-10 shrink-0 overflow-hidden rounded-lg bg-highlight">
@@ -823,11 +969,7 @@ export function AdminDashboard() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="mb-0 truncate text-sm font-semibold">{p.name}</p>
-                          <p
-                            className={`mb-0 text-xs ${
-                              selectedReviewProduct === p.id ? 'text-white/80' : 'text-subtle'
-                            }`}
-                          >
+                          <p className={`mb-0 text-xs ${selectedReviewProduct === p.id ? 'text-white/80' : 'text-subtle'}`}>
                             {p.reviewCount > 0 ? `${p.avgRating} ★ · ${p.reviewCount} đánh giá` : 'Chưa có đánh giá'}
                           </p>
                         </div>
@@ -836,7 +978,6 @@ export function AdminDashboard() {
                 </div>
               </section>
 
-              {/* Right: Reviews moderation panel */}
               <section className="rounded-2xl border border-[#ece7dd] bg-white p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle pb-4">
                   <h2 className="mb-0 text-lg font-bold text-black">
@@ -858,13 +999,7 @@ export function AdminDashboard() {
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex items-center gap-3">
                             <div className="size-11 shrink-0 overflow-hidden rounded-lg bg-highlight">
-                              <Image
-                                src={r.productImage}
-                                alt={r.productName}
-                                width={44}
-                                height={44}
-                                className="size-full object-cover"
-                              />
+                              <Image src={r.productImage} alt={r.productName} width={44} height={44} className="size-full object-cover" />
                             </div>
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
@@ -889,7 +1024,6 @@ export function AdminDashboard() {
                             <button
                               type="button"
                               onClick={() => void handleToggleReviewVisibility(r)}
-                              title={r.hidden ? 'Hiển thị lại đánh giá' : 'Ẩn đánh giá'}
                               className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-subtle bg-white px-2.5 text-xs font-medium text-black hover:border-primary hover:text-primary"
                             >
                               {r.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
@@ -908,7 +1042,6 @@ export function AdminDashboard() {
 
                         <p className="mt-3 mb-0 text-sm leading-relaxed text-black">{r.text}</p>
 
-                        {/* Reply Box */}
                         <div className="mt-4 rounded-lg border border-[#e8e1d4] bg-white p-3">
                           <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-primary">
                             <MessageSquareReply className="size-3.5" /> Phản hồi chính thức từ Mộc Gia
@@ -934,9 +1067,7 @@ export function AdminDashboard() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="py-12 text-center text-sm text-subtle">
-                    Sản phẩm này chưa có đánh giá nào từ khách hàng.
-                  </p>
+                  <p className="py-12 text-center text-sm text-subtle">Sản phẩm này chưa có đánh giá nào.</p>
                 )}
               </section>
             </div>
@@ -1005,7 +1136,6 @@ export function AdminDashboard() {
                             <button
                               type="button"
                               onClick={() => void handleToggleCoupon(c)}
-                              title="Nhấn để bật/tắt nhanh"
                               className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold ${st.className}`}
                             >
                               {st.label}
@@ -1036,38 +1166,63 @@ export function AdminDashboard() {
                     })}
                   </tbody>
                 </table>
-                {coupons.length === 0 && (
-                  <p className="py-10 text-center text-sm text-subtle">Chưa có mã giảm giá nào.</p>
-                )}
               </div>
             </div>
           )}
 
           {/* ==================== CUSTOMERS & EMAIL OUTBOX TAB ==================== */}
           {tab === 'customers' && (
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)]">
               <section className="rounded-2xl border border-[#ece7dd] bg-white p-6">
                 <h2 className="mb-4 text-lg font-bold text-black">Tài khoản khách hàng ({customers.length})</h2>
                 {customers.length ? (
                   <ul className="mb-0 list-none divide-y divide-subtle ps-0">
                     {customers.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                         <div className="min-w-0">
-                          <p className="mb-0 truncate font-semibold text-black">{c.fullName}</p>
-                          <p className="mb-0 truncate text-xs text-subtle">{c.email}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="mb-0 truncate font-semibold text-black">{c.fullName}</p>
+                            {c.disabled && (
+                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                                Đã khóa
+                              </span>
+                            )}
+                          </div>
+                          <p className="mb-0 truncate text-xs text-subtle">
+                            {c.email} · {c.orderCount} đơn · {formatPrice(c.totalSpent)}
+                          </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <span className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-medium text-highlight">
-                            {c.provider === 'google' ? 'Gmail' : 'Email'}
-                          </span>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                               c.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                             }`}
                           >
                             {c.verified && <BadgeCheck className="size-3" />}
-                            {c.verified ? 'Đã xác thực' : 'Chờ OTP'}
+                            {c.verified ? 'Xác thực' : 'Chờ OTP'}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleCustomerLock(c)}
+                            title={c.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
+                            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold ${
+                              c.disabled
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                : 'border-subtle bg-white text-danger hover:border-danger hover:bg-danger-lighter'
+                            }`}
+                          >
+                            {c.disabled ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
+                            {c.disabled ? 'Mở khóa' : 'Khóa'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCustomer(c)}
+                            title="Xóa tài khoản khách hàng"
+                            aria-label={`Xóa tài khoản ${c.email}`}
+                            className="grid size-8 cursor-pointer place-items-center rounded-lg border border-subtle bg-white text-danger hover:border-danger hover:bg-danger-lighter"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
                         </div>
                       </li>
                     ))}
@@ -1080,7 +1235,7 @@ export function AdminDashboard() {
               <section className="rounded-2xl border border-[#ece7dd] bg-white p-6">
                 <h2 className="mb-1 text-lg font-bold text-black">Hộp thư Email đã gửi ({emails.length})</h2>
                 <p className="mb-4 text-xs text-subtle">
-                  Nhật ký email OTP đăng ký, khôi phục mật khẩu và xác nhận đơn hàng.
+                  Nhật ký email OTP đăng ký, quên mật khẩu, xác nhận đơn hàng và thông báo hoàn tiền.
                 </p>
                 {emails.length ? (
                   <ul className="mb-0 list-none space-y-3 ps-0">
@@ -1097,17 +1252,21 @@ export function AdminDashboard() {
                                   ? 'bg-blue-100 text-blue-800'
                                   : mail.type === 'password_reset'
                                     ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-emerald-100 text-emerald-800'
+                                    : mail.type === 'refund_notice'
+                                      ? 'bg-purple-100 text-purple-800'
+                                      : 'bg-emerald-100 text-emerald-800'
                               }`}
                             >
                               {mail.type === 'otp'
                                 ? 'OTP Đăng ký'
                                 : mail.type === 'password_reset'
                                   ? 'OTP Quên mật khẩu'
-                                  : 'Xác nhận Đơn hàng'}
+                                  : mail.type === 'refund_notice'
+                                    ? 'Thông báo Hoàn tiền'
+                                    : 'Xác nhận Đơn hàng'}
                             </span>
                             <span className="rounded-full bg-white px-2.5 py-0.5 text-xs text-subtle">
-                              {mail.delivery === 'smtp' ? 'Đã gửi Gmail SMTP' : 'Bản xem trước cục bộ'}
+                              {mail.delivery === 'smtp' ? 'Gmail SMTP' : 'Xem trước cục bộ'}
                             </span>
                           </div>
                           <p className="mt-1.5 mb-0 truncate text-sm font-semibold text-black">{mail.subject}</p>
@@ -1120,7 +1279,7 @@ export function AdminDashboard() {
                           onClick={() => setPreviewEmail(mail)}
                           className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#d9d9d9] bg-white px-3 text-xs font-semibold text-black hover:border-primary hover:text-primary"
                         >
-                          <Eye className="size-3.5" /> Xem email
+                          <Eye className="size-3.5" /> Xem
                         </button>
                       </li>
                     ))}
@@ -1132,75 +1291,80 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ==================== MESSAGES & NEWSLETTER TAB ==================== */}
-          {tab === 'messages' && (
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-              <section className="rounded-2xl border border-[#ece7dd] bg-white p-6">
-                <h2 className="mb-4 text-lg font-bold text-black">Tin nhắn liên hệ ({contacts.length})</h2>
-                {contacts.length ? (
-                  <ul className="mb-0 list-none space-y-4 ps-0">
-                    {contacts.map((c) => (
-                      <li
-                        key={c.id}
-                        className={`rounded-xl border p-4 ${
-                          c.status === 'unread' ? 'border-primary/40 bg-sand/70' : 'border-subtle bg-white'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="mb-0 font-semibold text-black">{c.subject}</p>
-                            <p className="mb-0 text-xs text-subtle">
-                              {c.name} · {c.email} · {formatDate(c.createdAt)}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => void handleContactToggle(c)}
-                              className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
-                                c.status === 'replied'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}
-                            >
-                              <CheckCircle2 className="size-3.5" />
-                              {c.status === 'replied' ? 'Đã phản hồi' : 'Chưa đọc'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteContact(c.id)}
-                              className="grid size-7 cursor-pointer place-items-center rounded-lg text-danger hover:bg-danger-lighter"
-                              aria-label="Xóa tin nhắn"
-                            >
-                              <Trash2 className="size-4" />
-                            </button>
-                          </div>
-                        </div>
-                        <p className="mt-3 mb-0 text-sm leading-relaxed text-highlight">{c.message}</p>
-                      </li>
+          {/* ==================== AUDIT LOG TAB ==================== */}
+          {tab === 'audit' && (
+            <div className="rounded-2xl border border-[#ece7dd] bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
+                <div>
+                  <h2 className="mb-0 text-lg font-bold text-black">Nhật ký Kiểm toán (Audit Log)</h2>
+                  <p className="mb-0 text-xs text-subtle">
+                    Ghi nhận tự động mọi thao tác quản trị: sản phẩm, đơn hàng, trả hàng, hoàn tiền, mã giảm giá, đánh giá và tài khoản khách.
+                  </p>
+                </div>
+                <select
+                  value={auditFilter}
+                  onChange={(e) => setAuditFilter(e.target.value)}
+                  className="h-10 rounded-lg border border-[#d9d9d9] bg-white px-3 text-sm"
+                >
+                  <option value="all">Tất cả thao tác ({auditLogs.length})</option>
+                  <option value="product">Sản phẩm</option>
+                  <option value="order">Đơn hàng</option>
+                  <option value="return">Trả hàng</option>
+                  <option value="payment">Thanh toán / Hoàn tiền</option>
+                  <option value="coupon">Mã giảm giá</option>
+                  <option value="review">Đánh giá</option>
+                  <option value="customer">Khách hàng</option>
+                </select>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[46rem] text-sm">
+                  <thead>
+                    <tr className="border-y border-subtle bg-sand/70 text-xs text-subtle uppercase">
+                      <th className="px-3 py-3 text-start font-medium">Thời gian</th>
+                      <th className="px-3 py-3 text-start font-medium">Người thực hiện</th>
+                      <th className="px-3 py-3 text-start font-medium">Hành động</th>
+                      <th className="px-3 py-3 text-start font-medium">Mô tả chi tiết</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-subtle">
+                    {filteredAudit.map((log) => (
+                      <tr key={log.id} className="hover:bg-sand/40">
+                        <td className="px-3 py-3 text-xs text-subtle">{formatDate(log.createdAt)}</td>
+                        <td className="px-3 py-3 text-xs font-medium text-black">{log.actor}</td>
+                        <td className="px-3 py-3">
+                          <span className="rounded bg-highlight px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-sm text-black">{log.summary}</td>
+                      </tr>
                     ))}
-                  </ul>
-                ) : (
-                  <p className="py-10 text-center text-sm text-subtle">Chưa có tin nhắn liên hệ nào.</p>
-                )}
-              </section>
-
-              <section className="rounded-2xl border border-[#ece7dd] bg-white p-6">
-                <h2 className="mb-4 text-lg font-bold text-black">Đăng ký bản tin ({subscribers.length})</h2>
-                {subscribers.length ? (
-                  <ul className="mb-0 list-none divide-y divide-subtle ps-0">
-                    {subscribers.map((s) => (
-                      <li key={s.id} className="flex items-center justify-between py-3 text-sm">
-                        <span className="font-medium text-black">{s.email}</span>
-                        <span className="text-xs text-subtle">{formatDate(s.createdAt)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="py-10 text-center text-sm text-subtle">Chưa có email đăng ký.</p>
-                )}
-              </section>
+                  </tbody>
+                </table>
+              </div>
             </div>
+          )}
+
+          {/* ==================== NEWSLETTER TAB ==================== */}
+          {tab === 'messages' && (
+            <section className="rounded-2xl border border-[#ece7dd] bg-white p-6">
+              <h2 className="mb-1 text-lg font-bold text-black">Đăng ký bản tin ({subscribers.length})</h2>
+              <p className="mb-4 text-xs text-subtle">
+                Danh sách email khách hàng đã đăng ký nhận tin khuyến mãi và bộ sưu tập mới từ Mộc Gia.
+              </p>
+              {subscribers.length ? (
+                <ul className="mb-0 list-none divide-y divide-subtle ps-0">
+                  {subscribers.map((s) => (
+                    <li key={s.id} className="flex items-center justify-between py-3 text-sm">
+                      <span className="font-medium text-black">{s.email}</span>
+                      <span className="text-xs text-subtle">{formatDate(s.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-10 text-center text-sm text-subtle">Chưa có email đăng ký.</p>
+              )}
+            </section>
           )}
         </div>
       </div>

@@ -32,7 +32,7 @@ export const site = {
 export const nav = [
   { label: 'Trang chủ', href: '/' },
   { label: 'Sản phẩm', href: '/shop' },
-  { label: 'Không gian', href: '/#rooms' },
+  { label: 'Giới thiệu', href: '/about' },
   { label: 'Liên hệ', href: '/contact' },
 ];
 
@@ -95,6 +95,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-syltherine.webp',
     stock: 24,
     sku: 'MG-DN-001',
+    dimensions: '52 × 48 × 82 cm',
     featured: true,
     createdAt: '2026-11-01T08:00:00.000Z',
   },
@@ -107,6 +108,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-leviosa.webp',
     stock: 18,
     sku: 'MG-DN-002',
+    dimensions: '50 × 46 × 78 cm',
     featured: true,
     createdAt: '2026-11-02T08:00:00.000Z',
   },
@@ -121,6 +123,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-lolito.webp',
     stock: 7,
     sku: 'MG-LV-003',
+    dimensions: '220 × 92 × 80 cm',
     featured: true,
     createdAt: '2026-11-03T08:00:00.000Z',
   },
@@ -134,6 +137,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-respira.webp',
     stock: 12,
     sku: 'MG-LV-004',
+    dimensions: '120 × 60 × 105 cm',
     featured: true,
     createdAt: '2026-11-04T08:00:00.000Z',
   },
@@ -146,6 +150,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-grifo.webp',
     stock: 30,
     sku: 'MG-LT-005',
+    dimensions: '26 × 26 × 45 cm',
     featured: true,
     createdAt: '2026-11-05T08:00:00.000Z',
   },
@@ -159,6 +164,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-muggo.webp',
     stock: 9,
     sku: 'MG-LV-006',
+    dimensions: '165 × 82 × 78 cm',
     featured: true,
     createdAt: '2026-11-06T08:00:00.000Z',
   },
@@ -173,6 +179,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-pingky.webp',
     stock: 5,
     sku: 'MG-BD-007',
+    dimensions: '200 × 180 × 100 cm',
     featured: true,
     createdAt: '2026-11-07T08:00:00.000Z',
   },
@@ -186,6 +193,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-potty.webp',
     stock: 4,
     sku: 'MG-LV-008',
+    dimensions: '230 × 95 × 82 cm',
     featured: true,
     createdAt: '2026-11-08T08:00:00.000Z',
   },
@@ -200,6 +208,7 @@ export const seedProducts: Product[] = [
     image: '/photos/range-dining.webp',
     stock: 6,
     sku: 'MG-DN-009',
+    dimensions: '180 × 90 × 75 cm',
     createdAt: '2026-11-09T08:00:00.000Z',
   },
   {
@@ -211,6 +220,7 @@ export const seedProducts: Product[] = [
     image: '/photos/range-living.webp',
     stock: 11,
     sku: 'MG-LV-010',
+    dimensions: '170 × 85 × 78 cm',
     createdAt: '2026-11-10T08:00:00.000Z',
   },
   {
@@ -223,6 +233,7 @@ export const seedProducts: Product[] = [
     image: '/photos/range-bedroom.webp',
     stock: 8,
     sku: 'MG-BD-011',
+    dimensions: '200 × 160 × 95 cm',
     createdAt: '2026-11-11T08:00:00.000Z',
   },
   {
@@ -234,6 +245,7 @@ export const seedProducts: Product[] = [
     image: '/photos/room-family-table.webp',
     stock: 10,
     sku: 'MG-DN-012',
+    dimensions: '200 × 95 × 75 cm',
     createdAt: '2026-11-12T08:00:00.000Z',
   },
   {
@@ -247,6 +259,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-armchair.webp',
     stock: 14,
     sku: 'MG-LV-013',
+    dimensions: '78 × 75 × 84 cm',
     createdAt: '2026-11-13T08:00:00.000Z',
   },
   {
@@ -258,6 +271,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-stools.webp',
     stock: 28,
     sku: 'MG-DN-014',
+    dimensions: '36 × 36 × 45 cm',
     createdAt: '2026-11-14T08:00:00.000Z',
   },
   {
@@ -270,6 +284,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-bedroom.webp',
     stock: 6,
     sku: 'MG-BD-015',
+    dimensions: '205 × 165 × 108 cm',
     createdAt: '2026-11-15T08:00:00.000Z',
   },
   {
@@ -283,6 +298,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-frame.webp',
     stock: 45,
     sku: 'MG-DC-016',
+    dimensions: '40 × 3 × 55 cm',
     createdAt: '2026-11-16T08:00:00.000Z',
   },
   {
@@ -294,6 +310,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-kitchen.webp',
     stock: 35,
     sku: 'MG-DC-017',
+    dimensions: '60 × 8 × 12 cm',
     createdAt: '2026-11-17T08:00:00.000Z',
   },
   {
@@ -306,6 +323,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-desk.webp',
     stock: 15,
     sku: 'MG-LV-018',
+    dimensions: '120 × 60 × 75 cm',
     createdAt: '2026-11-18T08:00:00.000Z',
   },
   {
@@ -317,6 +335,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-dining.webp',
     stock: 20,
     sku: 'MG-LT-019',
+    dimensions: '45 × 45 × 35 cm',
     createdAt: '2026-11-19T08:00:00.000Z',
   },
   {
@@ -328,6 +347,7 @@ export const seedProducts: Product[] = [
     image: '/photos/gallery-brick.webp',
     stock: 9,
     sku: 'MG-DN-020',
+    dimensions: '180 × 85 × 75 cm',
     createdAt: '2026-11-20T08:00:00.000Z',
   },
   {
@@ -341,6 +361,7 @@ export const seedProducts: Product[] = [
     image: '/photos/room-inner-peace.webp',
     stock: 8,
     sku: 'MG-BD-021',
+    dimensions: '195 × 95 × 72 cm',
     createdAt: '2026-11-21T08:00:00.000Z',
   },
   {
@@ -352,6 +373,7 @@ export const seedProducts: Product[] = [
     image: '/photos/room-soft-retreat.webp',
     stock: 13,
     sku: 'MG-BD-022',
+    dimensions: '140 × 45 × 46 cm',
     createdAt: '2026-11-22T08:00:00.000Z',
   },
   {
@@ -364,6 +386,7 @@ export const seedProducts: Product[] = [
     image: '/photos/room-bright-dining.webp',
     stock: 11,
     sku: 'MG-BD-023',
+    dimensions: '90 × 45 × 82 cm',
     createdAt: '2026-11-23T08:00:00.000Z',
   },
   {
@@ -377,6 +400,7 @@ export const seedProducts: Product[] = [
     image: '/photos/product-grifo.webp',
     stock: 16,
     sku: 'MG-LT-024',
+    dimensions: '24 × 24 × 42 cm',
     createdAt: '2026-11-24T08:00:00.000Z',
   },
 ];
@@ -416,17 +440,17 @@ export const footer = {
       links: [
         { label: 'Trang chủ', href: '/' },
         { label: 'Sản phẩm', href: '/shop' },
-        { label: 'Không gian', href: '/#rooms' },
+        { label: 'Giới thiệu', href: '/about' },
         { label: 'Liên hệ', href: '/contact' },
       ],
     },
     {
       title: 'Hỗ trợ',
       links: [
-        { label: 'So sánh sản phẩm', href: '/comparison' },
         { label: 'Giỏ hàng', href: '/cart' },
         { label: 'Thanh toán', href: '/checkout' },
         { label: 'Tài khoản của tôi', href: '/account' },
+        { label: 'Chính sách bảo mật', href: '/privacy' },
       ],
     },
   ],
@@ -435,12 +459,12 @@ export const footer = {
 export const features = [
   { icon: 'trophy', title: 'Chất lượng cao', text: 'Chế tác từ gỗ tự nhiên tuyển chọn' },
   { icon: 'warranty', title: 'Bảo hành dài hạn', text: 'Lên đến 24 tháng chính hãng' },
-  { icon: 'shipping', title: 'Miễn phí giao hàng', text: 'Cho đơn hàng từ 5.000.000 ₫' },
+  { icon: 'shipping', title: 'Miễn phí giao hàng', text: 'Từ 500.000 ₫ (dưới: 25.000 ₫)' },
   { icon: 'support', title: 'Hỗ trợ 24 / 7', text: 'Tư vấn tận tâm cùng kiến trúc sư' },
 ] as const;
 
 export const contact: {
-  icon: 'address' | 'phone' | 'hours';
+  icon: 'address' | 'phone' | 'email' | 'hours';
   title: string;
   lines: string[];
   href?: (line: string) => string;
@@ -455,6 +479,12 @@ export const contact: {
     title: 'Điện thoại',
     lines: ['Di động: +(84) 909 456 789', 'Hotline: 1900 6868'],
     href: (line) => `tel:${line.replace(/[^\d+]/g, '')}`,
+  },
+  {
+    icon: 'email',
+    title: 'Email hỗ trợ',
+    lines: ['lienhe@mocgia.vn', 'cskh@mocgia.vn'],
+    href: (line) => `mailto:${line}`,
   },
   {
     icon: 'hours',

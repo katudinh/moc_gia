@@ -11,7 +11,7 @@ const pill =
   'flex h-[1.875rem] items-center justify-center rounded-full border border-black px-3 text-xs text-black no-underline transition-colors hover:bg-black hover:text-white';
 
 export function MiniCart() {
-  const { lines, subtotal, cartOpen, setCartOpen, removeFromCart, compare } = useCartLines();
+  const { lines, subtotal, cartOpen, setCartOpen, removeFromCart } = useCartLines();
   const close = () => setCartOpen(false);
 
   return (
@@ -99,9 +99,6 @@ export function MiniCart() {
           </Link>
           <Link href="/checkout" onClick={close} className={`${pill} grow`}>
             Thanh toán
-          </Link>
-          <Link href="/comparison" onClick={close} className={`${pill} grow`}>
-            So sánh{compare.length ? ` (${compare.length})` : ''}
           </Link>
         </div>
       </Drawer.Content>

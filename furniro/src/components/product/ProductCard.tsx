@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from '@hummingbirdui/react';
-import { ArrowRightLeft, Heart, Share2, ShoppingCart } from 'lucide-react';
+import { Heart, Ruler, Share2, ShoppingCart } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { categoryList } from '@/lib/data';
 import { formatPrice } from '@/lib/format';
@@ -18,10 +18,9 @@ function useProductActions(product: Product) {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useAuth();
-  const { addToCart, toggleWishlist, toggleCompare, wishlist, compare, setCartOpen } = useStore();
+  const { addToCart, toggleWishlist, wishlist, setCartOpen } = useStore();
   return {
     liked: wishlist.includes(product.id),
-    compared: compare.includes(product.id),
     add() {
       if (!user) {
         toast.error('Vui lòng đăng nhập để thêm sản phẩm và mua hàng.', {
@@ -39,10 +38,6 @@ function useProductActions(product: Product) {
     like() {
       const added = toggleWishlist(product.id);
       toast(added ? `Đã lưu ${product.name} vào yêu thích` : `Đã bỏ ${product.name} khỏi yêu thích`);
-    },
-    compare() {
-      const added = toggleCompare(product.id);
-      toast(added ? `Đã thêm ${product.name} vào so sánh` : `Đã bỏ ${product.name} khỏi so sánh`);
     },
     async share() {
       const shareUrl = `${window.location.origin}/product/${product.id}`;
@@ -104,7 +99,7 @@ export function ProductCard({ product, layout = 'grid' }: { product: Product; la
 
   return (
     <article
-      className="product-card relative h-full overflow-hidden bg-muted"
+      className="product-card relative flex h-full flex-col overflow-hidden rounded-lg bg-muted"
       data-open={open || undefined}
       onClick={onCardClick}
       onMouseLeave={() => setOpen(false)}
@@ -122,43 +117,41 @@ export function ProductCard({ product, layout = 'grid' }: { product: Product; la
         <Badge product={product} />
       </div>
 
-      <div className="px-3 pt-3 pb-5 sm:px-4 sm:pt-4 sm:pb-[1.875rem]">
+      <div className="flex flex-1 flex-col px-3.5 pt-3.5 pb-4 sm:px-4 sm:pt-4 sm:pb-5">
         <h3
           id={`product-${product.id}`}
-          className="mb-0 text-lg leading-[1.2] font-semibold text-highlight sm:text-2xl"
+          className="mb-0 text-lg leading-[1.25] font-semibold text-highlight sm:text-[1.375rem]"
         >
           <Link href={`/product/${product.id}`} className="text-highlight no-underline hover:text-primary">
             {product.name}
           </Link>
         </h3>
-        <p className="mt-1 mb-0 text-sm font-medium text-muted sm:mt-2 sm:text-base">{product.description}</p>
-        <Prices product={product} className="mt-1 sm:mt-2" />
+        <p className="mt-1 mb-0 line-clamp-2 text-sm text-muted sm:mt-1.5 sm:text-[0.9375rem]">{product.description}</p>
+        {product.dimensions && (
+          <p className="mt-1.5 mb-0 flex items-center gap-1.5 text-xs text-subtle">
+            <Ruler className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>{product.dimensions}</span>
+          </p>
+        )}
+        <Prices product={product} className="mt-auto pt-2.5" />
       </div>
 
-      <div className="product-overlay absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#3a3a3a]/72 px-3 sm:gap-6 sm:px-4">
+      <div className="product-overlay absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#3a3a3a]/72 px-3 sm:gap-5 sm:px-4">
         <Link href={`/product/${product.id}`} className="absolute inset-0" tabIndex={-1} aria-hidden="true" />
         <button
           type="button"
-          className="btn-light btn relative w-[12.625rem] max-w-full font-semibold"
+          className="btn-light btn relative w-[12.625rem] max-w-full rounded-md font-semibold"
           onClick={actions.add}
         >
           Thêm vào giỏ
         </button>
-        <div className="relative flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs font-semibold text-white sm:gap-x-4 sm:text-sm">
+        <div className="relative flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-white sm:text-sm">
           <button
             type="button"
             className="flex cursor-pointer items-center gap-1 hover:text-primary-light"
             onClick={actions.share}
           >
             <Share2 className="size-4" strokeWidth={2.5} aria-hidden="true" /> Chia sẻ
-          </button>
-          <button
-            type="button"
-            className="flex cursor-pointer items-center gap-1 hover:text-primary-light aria-pressed:text-primary-light"
-            aria-pressed={actions.compared}
-            onClick={actions.compare}
-          >
-            <ArrowRightLeft className="size-4" strokeWidth={2.5} aria-hidden="true" /> So sánh
           </button>
           <button
             type="button"
@@ -205,6 +198,12 @@ function ProductRow({ product, actions }: { product: Product; actions: ReturnTyp
             </Link>
           </h3>
           <p className="mt-2 mb-0 font-medium text-muted">{product.description}</p>
+          {product.dimensions && (
+            <p className="mt-1.5 mb-0 flex items-center gap-1.5 text-sm text-subtle">
+              <Ruler className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>Kích thước: {product.dimensions}</span>
+            </p>
+          )}
           <Prices product={product} className="mt-3 justify-start" />
         </div>
         <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
@@ -213,15 +212,6 @@ function ProductRow({ product, actions }: { product: Product; actions: ReturnTyp
           </button>
           <button type="button" className={iconBtn} onClick={actions.share} aria-label={`Chia sẻ ${product.name}`}>
             <Share2 className="size-5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={iconBtn}
-            onClick={actions.compare}
-            aria-pressed={actions.compared}
-            aria-label={`So sánh ${product.name}`}
-          >
-            <ArrowRightLeft className="size-5" aria-hidden="true" />
           </button>
           <button
             type="button"

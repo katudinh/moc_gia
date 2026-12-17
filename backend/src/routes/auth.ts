@@ -4,13 +4,18 @@ import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { findUserByEmail, findUserById, toPublicUser, upsertUser } from '../db.js';
 import {
+  ADMIN_COOKIE_NAME,
   USER_COOKIE_NAME,
+  getAdminEmail,
+  getAdminPassword,
+  getClearCookieOptions,
   getCookieOptions,
   requireCustomer,
   signToken,
   verifyToken,
 } from '../middleware/auth.js';
 import { isSmtpConfigured, sendOtpEmail, sendPasswordResetOtpEmail } from '../services/mailer.js';
+import { isVnpayConfigured } from '../services/vnpay.js';
 import type { User } from '../types.js';
 
 export const authRouter = Router();
@@ -28,6 +33,7 @@ authRouter.get('/config', (_req, res) => {
   res.json({
     googleClientId: getGoogleClientId(),
     smtpConfigured: isSmtpConfigured(),
+    vnpayConfigured: isVnpayConfigured(),
   });
 });
 
@@ -48,6 +54,11 @@ authRouter.post('/register', async (req, res) => {
   }
   if (password.length < 6) {
     res.status(400).json({ error: 'Mật khẩu phải có tối thiểu 6 ký tự.' });
+    return;
+  }
+
+  if (email === getAdminEmail().toLowerCase()) {
+    res.status(409).json({ error: 'Email này đã được sử dụng. Vui lòng chọn email khác.' });
     return;
   }
 
@@ -105,10 +116,12 @@ authRouter.post('/verify-email', async (req, res) => {
     res.status(404).json({ error: 'Không tìm thấy tài khoản với email này.' });
     return;
   }
+  if (user.disabled) {
+    res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
+    return;
+  }
   if (user.verified) {
-    const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
-    res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
-    res.json({ user: toPublicUser(user), token, message: 'Tài khoản đã được xác thực.' });
+    res.status(400).json({ error: 'Tài khoản này đã được xác thực trước đó. Vui lòng đăng nhập.' });
     return;
   }
   if (!user.otpCode || user.otpCode !== code) {
@@ -173,9 +186,42 @@ authRouter.post('/login', async (req, res) => {
     return;
   }
 
+  const adminEmail = getAdminEmail();
+  if (email === adminEmail.toLowerCase()) {
+    if (password !== getAdminPassword()) {
+      res.status(401).json({ error: 'Email hoặc mật khẩu chưa chính xác.' });
+      return;
+    }
+    const token = signToken({ sub: 'admin-root', email: adminEmail, role: 'admin', fullName: 'Quản trị viên' });
+    res.clearCookie(USER_COOKIE_NAME, getClearCookieOptions());
+    res.cookie(ADMIN_COOKIE_NAME, token, getCookieOptions());
+    res.json({
+      authenticated: true,
+      isAdmin: true,
+      redirectTo: '/',
+      user: {
+        id: 'admin-root',
+        email: adminEmail,
+        fullName: 'Quản trị viên',
+        provider: 'local',
+        verified: true,
+        disabled: false,
+        role: 'admin',
+        hasPassword: true,
+        createdAt: new Date().toISOString(),
+      },
+      token,
+    });
+    return;
+  }
+
   const user = await findUserByEmail(email);
   if (!user) {
     res.status(401).json({ error: 'Email hoặc mật khẩu chưa chính xác.' });
+    return;
+  }
+  if (user.disabled) {
+    res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
     return;
   }
 
@@ -200,6 +246,7 @@ authRouter.post('/login', async (req, res) => {
   }
 
   const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
+  res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
   res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
   res.json({ user: toPublicUser(user), token });
 });
@@ -255,24 +302,48 @@ authRouter.post('/google', async (req, res) => {
   }
 
   let user = await findUserByEmail(email);
-  if (!user) {
-    user = {
-      id: `usr-${Date.now()}`,
-      email,
-      fullName,
-      avatar,
-      provider: 'google',
-      googleId,
-      verified: true,
-      role: 'customer',
-      createdAt: new Date().toISOString(),
-    };
-  } else {
-    user.verified = true;
-    user.googleId = user.googleId || googleId;
-    if (avatar) user.avatar = avatar;
-    if (!user.fullName && fullName) user.fullName = fullName;
+  if (user?.disabled) {
+    res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
+    return;
   }
+  if (!user || !user.verified) {
+    const otpCode = generateOtp();
+    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    user = {
+      id: user?.id ?? `usr-${Date.now()}`,
+      email,
+      fullName: user?.fullName || fullName,
+      phone: user?.phone,
+      address: user?.address,
+      province: user?.province,
+      passwordHash: user?.passwordHash,
+      avatar: avatar || user?.avatar,
+      provider: 'google',
+      googleId: user?.googleId || googleId,
+      verified: false,
+      role: 'customer',
+      otpCode,
+      otpExpiresAt,
+      createdAt: user?.createdAt ?? new Date().toISOString(),
+    };
+    await upsertUser(user);
+    const mailResult = await sendOtpEmail(email, user.fullName, otpCode);
+    res.status(202).json({
+      requiresVerification: true,
+      email,
+      delivery: mailResult.delivery,
+      message:
+        mailResult.delivery === 'smtp'
+          ? `Mã xác nhận 6 chữ số đã được gửi tới Gmail ${email}. Vui lòng kiểm tra hộp thư của bạn.`
+          : `Đã tạo mã xác nhận 6 chữ số cho ${email} (chế độ thử nghiệm chưa cấu hình Gmail SMTP).`,
+      ...(mailResult.delivery === 'local-preview' ? { devOtp: otpCode } : {}),
+    });
+    return;
+  }
+
+  user.googleId = user.googleId || googleId;
+  if (avatar) user.avatar = avatar;
+  if (!user.fullName && fullName) user.fullName = fullName;
 
   await upsertUser(user);
   const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
@@ -291,7 +362,7 @@ authRouter.get('/me', async (req, res) => {
     return;
   }
   const user = await findUserById(payload.sub);
-  if (!user || !user.verified) {
+  if (!user || !user.verified || user.disabled) {
     res.json({ authenticated: false, user: null });
     return;
   }
@@ -356,6 +427,10 @@ authRouter.post('/forgot-password', async (req, res) => {
     res.status(404).json({ error: 'Không tìm thấy tài khoản nào đăng ký bằng email này.' });
     return;
   }
+  if (user.disabled) {
+    res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
+    return;
+  }
 
   const otpCode = generateOtp();
   user.resetOtpCode = otpCode;
@@ -394,6 +469,10 @@ authRouter.post('/reset-password', async (req, res) => {
     res.status(400).json({ error: 'Mã xác nhận không chính xác. Vui lòng kiểm tra lại email.' });
     return;
   }
+  if (user.disabled) {
+    res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
+    return;
+  }
   if (user.resetOtpExpiresAt && new Date(user.resetOtpExpiresAt).getTime() < Date.now()) {
     res.status(400).json({ error: 'Mã xác nhận đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.' });
     return;
@@ -410,6 +489,6 @@ authRouter.post('/reset-password', async (req, res) => {
 
 /** Đăng xuất khách hàng */
 authRouter.post('/logout', (_req, res) => {
-  res.clearCookie(USER_COOKIE_NAME, { path: '/' });
+  res.clearCookie(USER_COOKIE_NAME, getClearCookieOptions());
   res.json({ authenticated: false });
 });

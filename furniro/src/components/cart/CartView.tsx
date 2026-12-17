@@ -126,7 +126,7 @@ export function CartView() {
           </dd>
         </dl>
         <p className="mt-4 mb-0 text-center text-xs text-subtle">
-          Miễn phí giao hàng toàn quốc cho đơn từ 5.000.000 ₫
+          Phí vận chuyển 25.000 ₫ — Miễn phí từ 500.000 ₫ sau giảm giá
         </p>
         <div className="mt-8 text-center">
           <Link

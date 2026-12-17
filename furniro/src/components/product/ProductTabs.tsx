@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Tabs, toast } from '@hummingbirdui/react';
-import { MessageSquareReply } from 'lucide-react';
+import { Lock, MessageSquareReply } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { ProductDetails } from '@/lib/catalog';
@@ -28,15 +29,22 @@ export function ProductTabs({
   const { user } = useAuth();
   const [tab, setTab] = React.useState('description');
   const [dbReviews, setDbReviews] = React.useState<ProductReview[]>(initialReviews);
-  const [reviewerName, setReviewerName] = React.useState('');
+  const [eligibility, setEligibility] = React.useState<{ eligible: boolean; reason?: string } | null>(null);
   const [reviewerRating, setReviewerRating] = React.useState(5);
   const [reviewerText, setReviewerText] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
   const root = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
-    if (user?.fullName && !reviewerName) setReviewerName(user.fullName);
-  }, [user?.fullName, reviewerName]);
+    if (!user) {
+      setEligibility(null);
+      return;
+    }
+    apiFetch(`/api/products/${productId}/review-eligibility`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : { eligible: false }))
+      .then((data: { eligible: boolean; reason?: string }) => setEligibility(data))
+      .catch(() => setEligibility({ eligible: false }));
+  }, [user, productId]);
 
   const visibleDbReviews = dbReviews.filter((r) => !r.hidden);
   const combinedReviews = visibleDbReviews.length
@@ -67,15 +75,15 @@ export function ProductTabs({
 
   async function onReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!reviewerName.trim() || reviewerText.trim().length < 5) {
-      toast.error('Vui lòng nhập họ tên và nhận xét (tối thiểu 5 ký tự).');
+    if (reviewerText.trim().length < 5) {
+      toast.error('Vui lòng nhập nhận xét tối thiểu 5 ký tự.');
       return;
     }
     setSubmitting(true);
     try {
       const res = await apiFetch(`/api/products/${productId}/reviews`, {
         method: 'POST',
-        body: JSON.stringify({ name: reviewerName, rating: reviewerRating, text: reviewerText }),
+        body: JSON.stringify({ name: user?.fullName, rating: reviewerRating, text: reviewerText }),
       });
       const json = (await res.json()) as { review?: ProductReview; error?: string };
       if (!res.ok || !json.review) {
@@ -83,6 +91,7 @@ export function ProductTabs({
         return;
       }
       setDbReviews((prev) => [json.review!, ...prev]);
+      setEligibility({ eligible: false, reason: 'Bạn đã gửi đánh giá cho sản phẩm này rồi.' });
       setReviewerText('');
       setReviewerRating(5);
       toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!');
@@ -155,7 +164,7 @@ export function ProductTabs({
         </Tabs.Content>
 
         <Tabs.Content value="reviews" className="mt-9 focus-visible:outline-none">
-          <div className="mx-auto grid max-w-[64.125rem] gap-10 md:grid-cols-[16rem_minmax(0,1fr)]">
+          <div className="mx-auto grid max-w-[64.125rem] gap-10 md:grid-cols-[17rem_minmax(0,1fr)]">
             <div className="text-center md:text-start">
               <p className="mb-0 text-5xl font-medium text-black">{avgRating.toFixed(1)}</p>
               <div className="mt-2 flex justify-center md:justify-start">
@@ -163,42 +172,59 @@ export function ProductTabs({
               </div>
               <p className="mt-2 mb-0 text-sm text-[#9f9f9f]">Dựa trên {combinedReviews.length} đánh giá</p>
 
-              <form onSubmit={onReviewSubmit} className="mt-6 space-y-3 rounded-[0.625rem] bg-highlight p-4 text-start">
-                <p className="mb-0 text-sm font-semibold text-black">Viết đánh giá của bạn</p>
-                <input
-                  type="text"
-                  value={reviewerName}
-                  onChange={(e) => setReviewerName(e.target.value)}
-                  placeholder="Họ và tên"
-                  className="h-10 w-full rounded-[0.375rem] border border-[#d9d9d9] bg-white px-3 text-sm text-black focus:border-primary focus:outline-none"
-                />
-                <select
-                  value={reviewerRating}
-                  onChange={(e) => setReviewerRating(Number(e.target.value))}
-                  aria-label="Số sao"
-                  className="h-10 w-full rounded-[0.375rem] border border-[#d9d9d9] bg-white px-3 text-sm text-black focus:border-primary focus:outline-none"
-                >
-                  <option value={5}>5 sao – Tuyệt vời</option>
-                  <option value={4}>4 sao – Rất tốt</option>
-                  <option value={3}>3 sao – Khá hài lòng</option>
-                  <option value={2}>2 sao – Chưa ưng ý</option>
-                  <option value={1}>1 sao – Không hài lòng</option>
-                </select>
-                <textarea
-                  value={reviewerText}
-                  onChange={(e) => setReviewerText(e.target.value)}
-                  rows={3}
-                  placeholder="Chia sẻ trải nghiệm thực tế về sản phẩm..."
-                  className="w-full rounded-[0.375rem] border border-[#d9d9d9] bg-white p-3 text-sm text-black focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn h-10 w-full text-sm font-semibold btn-primary disabled:opacity-50"
-                >
-                  {submitting ? 'Đang gửi...' : 'Gửi đánh giá'}
-                </button>
-              </form>
+              {!user ? (
+                <div className="mt-6 rounded-[0.625rem] bg-highlight p-4 text-start text-xs text-subtle">
+                  <p className="mb-2 flex items-center gap-1.5 font-semibold text-black">
+                    <Lock className="size-3.5 text-primary" /> Đánh giá đã xác thực mua hàng
+                  </p>
+                  <p className="mb-3">Chỉ khách hàng đã mua và nhận hàng thành công mới có thể đánh giá sản phẩm.</p>
+                  <Link
+                    href={`/login?redirect=${encodeURIComponent(`/product/${productId}#reviews`)}`}
+                    className="btn h-9 w-full text-xs font-semibold btn-primary"
+                  >
+                    Đăng nhập để kiểm tra
+                  </Link>
+                </div>
+              ) : eligibility?.eligible ? (
+                <form onSubmit={onReviewSubmit} className="mt-6 space-y-3 rounded-[0.625rem] bg-highlight p-4 text-start">
+                  <p className="mb-0 text-sm font-semibold text-black">Viết đánh giá của bạn</p>
+                  <p className="mb-0 text-xs text-subtle">Đánh giá bởi: {user.fullName}</p>
+                  <select
+                    value={reviewerRating}
+                    onChange={(e) => setReviewerRating(Number(e.target.value))}
+                    aria-label="Số sao"
+                    className="h-10 w-full rounded-[0.375rem] border border-[#d9d9d9] bg-white px-3 text-sm text-black focus:border-primary focus:outline-none"
+                  >
+                    <option value={5}>5 sao – Tuyệt vời</option>
+                    <option value={4}>4 sao – Rất tốt</option>
+                    <option value={3}>3 sao – Khá hài lòng</option>
+                    <option value={2}>2 sao – Chưa ưng ý</option>
+                    <option value={1}>1 sao – Không hài lòng</option>
+                  </select>
+                  <textarea
+                    value={reviewerText}
+                    onChange={(e) => setReviewerText(e.target.value)}
+                    rows={3}
+                    placeholder="Chia sẻ trải nghiệm thực tế sau khi nhận hàng..."
+                    className="w-full rounded-[0.375rem] border border-[#d9d9d9] bg-white p-3 text-sm text-black focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="btn h-10 w-full text-sm font-semibold btn-primary disabled:opacity-50"
+                  >
+                    {submitting ? 'Đang gửi...' : 'Gửi đánh giá'}
+                  </button>
+                </form>
+              ) : (
+                <div className="mt-6 rounded-[0.625rem] bg-sand p-4 text-start text-xs text-subtle">
+                  <p className="mb-1 font-semibold text-black">Quy định đánh giá</p>
+                  <p className="mb-0">
+                    {eligibility?.reason ||
+                      'Chỉ khách hàng đã mua và nhận hàng thành công mới có thể đánh giá sản phẩm này.'}
+                  </p>
+                </div>
+              )}
             </div>
 
             <ul className="mb-0 list-none divide-y divide-[#d9d9d9] ps-0">

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -50,19 +50,25 @@ for (const svc of services) {
   });
 }
 
+let shuttingDown = false;
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log('\n🛑 Đang dừng Backend và Frontend...');
   for (const child of children) {
-    if (!child.killed) {
-      if (isWin && child.pid) {
-        spawn('taskkill', ['/pid', String(child.pid), '/f', '/t'], { stdio: 'ignore' });
+    if (!child.killed && child.pid) {
+      if (isWin) {
+        spawnSync('taskkill', ['/pid', String(child.pid), '/f', '/t'], { stdio: 'ignore' });
       } else {
         child.kill('SIGTERM');
       }
     }
   }
-  setTimeout(() => process.exit(0), 500);
+  process.exit(0);
 }
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('exit', () => {
+  if (!shuttingDown) shutdown();
+});

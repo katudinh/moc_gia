@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from '@hummingbirdui/react';
 import { ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, RefreshCw } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, clearAdminToken, setAdminToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PublicUser } from '@/lib/types';
 import { GoogleSignInButton } from './GoogleSignInButton';
@@ -15,7 +15,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get('redirect') || '/account';
-  const { user, setUser } = useAuth();
+  const { user, setUser, setAdminUser } = useAuth();
 
   const [mode, setMode] = React.useState<Mode>(initialMode);
   const [fullName, setFullName] = React.useState('');
@@ -42,6 +42,18 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
     router.push(redirectTo);
   }
 
+  const handleGoogleRequireOtp = React.useCallback(
+    (info: { email: string; message?: string; devOtp?: string }) => {
+      setPendingEmail(info.email);
+      setInfoMsg(info.message || `Mã xác nhận 6 chữ số đã được gửi tới ${info.email}.`);
+      setDevOtpHint(info.devOtp || null);
+      setOtpCode('');
+      setError(null);
+      setMode('verify');
+    },
+    [],
+  );
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -53,6 +65,9 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
       });
       const json = (await res.json()) as {
         user?: PublicUser;
+        token?: string;
+        isAdmin?: boolean;
+        redirectTo?: string;
         error?: string;
         requiresVerification?: boolean;
         email?: string;
@@ -67,6 +82,16 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
         setError(json.error || 'Đăng nhập thất bại.');
         return;
       }
+      if (json.isAdmin || json.user.role === 'admin') {
+        setAdminToken(json.token);
+        setUser(null);
+        setAdminUser({ email: json.user.email });
+        toast.success('Đăng nhập tài khoản Quản trị viên thành công!');
+        router.push('/');
+        return;
+      }
+      clearAdminToken();
+      setAdminUser(null);
       toast.success(`Chào mừng trở lại, ${json.user.fullName}!`);
       finishAuth(json.user);
     } catch {
@@ -289,7 +314,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
               </div>
             )}
 
-            <GoogleSignInButton onSuccess={finishAuth} />
+            <GoogleSignInButton onSuccess={finishAuth} onRequireVerification={handleGoogleRequireOtp} />
 
             <div className="my-6 flex items-center gap-3 text-xs text-subtle">
               <span className="h-px grow bg-[#e5e5e5]" />
@@ -370,7 +395,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
               Sau khi đăng ký, hệ thống sẽ gửi <strong>mã xác nhận 6 chữ số</strong> về email của bạn.
             </p>
 
-            <GoogleSignInButton onSuccess={finishAuth} />
+            <GoogleSignInButton onSuccess={finishAuth} onRequireVerification={handleGoogleRequireOtp} />
 
             <div className="my-6 flex items-center gap-3 text-xs text-subtle">
               <span className="h-px grow bg-[#e5e5e5]" />

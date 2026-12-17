@@ -22,6 +22,7 @@ export function ProductModal({ product, onClose, onSaved }: Props) {
   const [oldPrice, setOldPrice] = React.useState(product?.oldPrice ? String(product.oldPrice) : '');
   const [stock, setStock] = React.useState(String(product?.stock ?? 15));
   const [sku, setSku] = React.useState(product?.sku ?? '');
+  const [dimensions, setDimensions] = React.useState(product?.dimensions ?? '');
   const [isNew, setIsNew] = React.useState(product?.badge?.tone === 'info');
   const [image, setImage] = React.useState(product?.image ?? studioPhotos[0].value);
   const [error, setError] = React.useState<string | null>(null);
@@ -40,6 +41,7 @@ export function ProductModal({ product, onClose, onSaved }: Props) {
         oldPrice: oldPrice ? Number(oldPrice) : undefined,
         stock: Number(stock),
         sku: sku || undefined,
+        dimensions: dimensions.trim(),
         isNew,
         image,
       };
@@ -162,7 +164,7 @@ export function ProductModal({ product, onClose, onSaved }: Props) {
             </div>
           </div>
 
-          <div className="grid items-end gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-black">Mã SKU</label>
               <input
@@ -173,16 +175,27 @@ export function ProductModal({ product, onClose, onSaved }: Props) {
                 className="h-10 w-full rounded-lg border border-[#d9d9d9] px-3 text-sm focus:border-primary focus:outline-none"
               />
             </div>
-            <label className="flex h-10 cursor-pointer items-center gap-2.5 text-sm font-medium text-black">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-black">Kích thước (D × R × C)</label>
               <input
-                type="checkbox"
-                checked={isNew}
-                onChange={(e) => setIsNew(e.target.checked)}
-                className="size-4 accent-primary"
+                type="text"
+                value={dimensions}
+                onChange={(e) => setDimensions(e.target.value)}
+                placeholder="VD: 180 × 90 × 75 cm"
+                className="h-10 w-full rounded-lg border border-[#d9d9d9] px-3 text-sm focus:border-primary focus:outline-none"
               />
-              Gắn nhãn “Hàng mới” (khi không có giá gốc)
-            </label>
+            </div>
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-black">
+            <input
+              type="checkbox"
+              checked={isNew}
+              onChange={(e) => setIsNew(e.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Gắn nhãn “Hàng mới” (khi không có giá gốc)
+          </label>
 
           <div>
             <label className="mb-1.5 block text-sm font-medium text-black">Ảnh sản phẩm (chọn từ kho hoặc nhập URL)</label>

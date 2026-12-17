@@ -21,11 +21,17 @@ furniro-v1.0.0/
   - **Quên mật khẩu gửi mã OTP** qua email để đặt lại mật khẩu mới.
   - **Đăng nhập bằng Gmail (Google OAuth 2.0)** hoặc chế độ Gmail thử nghiệm khi chưa cấu hình `GOOGLE_CLIENT_ID`.
   - **Sửa thông tin cá nhân, Đổi mật khẩu & xem Lịch sử đơn hàng** tại `/account`.
-- **Gửi email xác nhận đơn hàng tự động & áp dụng Mã giảm giá**:
-  - Hỗ trợ nhập/chọn mã giảm giá tại trang Thanh toán (tự động kiểm tra ngày hết hạn, giá trị đơn tối thiểu, giới hạn lượt dùng).
-  - Ngay khi khách hàng đặt hàng thành công, Backend gửi hóa đơn HTML chi tiết về email của khách hàng.
+- **Thanh toán VNPAY Sandbox (kèm chế độ Demo), Chuyển khoản & COD**:
+  - Hỗ trợ VNPAY Sandbox ký `HMAC-SHA512` (khi điền `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`) và Cổng thanh toán VNPAY Demo để test cả thành công lẫn thất bại.
+  - Phí vận chuyển **25.000 ₫**, miễn phí từ **500.000 ₫** sau giảm giá; tự động kiểm tra mã giảm giá & gửi hóa đơn HTML về Gmail.
+  - Hỗ trợ **Đặt lại đơn hàng (Reorder)** tự kiểm tra giá và tồn kho hiện tại.
+- **Đánh giá xác thực mua hàng & Hủy / Trả hàng (7 ngày)**:
+  - Chỉ cho phép đánh giá sản phẩm sau khi đã mua và **đã nhận hàng**; Admin có thể phản hồi, ẩn/hiện hoặc xóa.
+  - Khách hàng hủy trực tiếp đơn chưa thanh toán, gửi yêu cầu hủy đơn đã trả tiền (chưa gửi hàng) hoặc **trả hàng trong 7 ngày sau khi giao** (hỗ trợ đính kèm ảnh lưu cục bộ, không dùng cloud).
 - **Trang quản trị Admin (`/admin` — truy cập trực tiếp bằng đường dẫn)**:
-  - Quản lý **Sản phẩm** (CRUD), **Đơn hàng**, **Đánh giá theo từng sản phẩm** (phản hồi, ẩn/hiện, xóa), **Mã giảm giá & ngày hết hạn** (tạo/sửa/xóa/bật-tắt), **Khách hàng**, **Tin nhắn liên hệ**, **Bản tin** và **Hộp thư Email đã gửi**.
+  - **Sản phẩm & Kho**: CRUD SKU, tồn kho, **Ngừng bán / Mở bán lại** (ẩn khỏi cửa hàng nhưng giữ nguyên lịch sử đơn).
+  - **Trả hàng & Hoàn tiền**: duyệt/từ chối yêu cầu, **nhập lại kho tách biệt** theo số lượng còn bán được, **ghi nhận hoàn tiền thủ công** và gửi email thông báo hoàn tiền.
+  - **Giao dịch thanh toán**, **Đánh giá theo từng sản phẩm**, **Mã giảm giá & ngày hết hạn**, **Khách hàng (Khóa/Mở khóa)**, **Hộp thư Email** và **Nhật ký kiểm toán (Audit Log)**.
 
 ## Hướng dẫn chạy (chỉ cần 1 lệnh / 1 terminal)
 

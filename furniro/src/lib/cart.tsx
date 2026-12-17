@@ -10,7 +10,6 @@ export type CartLine = { id: string; qty: number };
 type StoreState = {
   cart: CartLine[];
   wishlist: string[];
-  compare: string[];
 };
 
 type Store = StoreState & {
@@ -31,12 +30,10 @@ type Store = StoreState & {
   removeFromCart: (id: string) => void;
   clearCart: () => void;
   toggleWishlist: (id: string) => boolean;
-  toggleCompare: (id: string) => boolean;
 };
 
 const STORAGE_KEY = 'mocgia-store';
-export const COMPARE_LIMIT = 3;
-const empty: StoreState = { cart: [], wishlist: [], compare: [] };
+const empty: StoreState = { cart: [], wishlist: [] };
 
 const StoreContext = React.createContext<Store | null>(null);
 
@@ -71,7 +68,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-      if (saved) setState({ ...empty, ...saved });
+      if (saved) {
+        setState({
+          cart: Array.isArray(saved.cart) ? saved.cart : [],
+          wishlist: Array.isArray(saved.wishlist) ? saved.wishlist : [],
+        });
+      }
     } catch {
       /* storage blocked or corrupt: start empty */
     }
@@ -122,11 +124,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toggleWishlist: (id) => {
         const added = !state.wishlist.includes(id);
         setState((s) => ({ ...s, wishlist: toggle(s.wishlist, id) }));
-        return added;
-      },
-      toggleCompare: (id) => {
-        const added = !state.compare.includes(id);
-        setState((s) => ({ ...s, compare: toggle(s.compare, id).slice(-COMPARE_LIMIT) }));
         return added;
       },
     }),

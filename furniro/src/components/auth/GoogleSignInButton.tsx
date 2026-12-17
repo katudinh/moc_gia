@@ -43,7 +43,13 @@ function GmailLogo() {
   );
 }
 
-export function GoogleSignInButton({ onSuccess }: { onSuccess: (user: PublicUser) => void }) {
+export function GoogleSignInButton({
+  onSuccess,
+  onRequireVerification,
+}: {
+  onSuccess: (user: PublicUser) => void;
+  onRequireVerification?: (info: { email: string; message?: string; devOtp?: string }) => void;
+}) {
   const { config, setUser } = useAuth();
   const buttonRef = React.useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = React.useState(false);
@@ -68,7 +74,19 @@ export function GoogleSignInButton({ onSuccess }: { onSuccess: (user: PublicUser
               method: 'POST',
               body: JSON.stringify({ credential }),
             });
-            const json = (await res.json()) as { user?: PublicUser; error?: string };
+            const json = (await res.json()) as {
+              user?: PublicUser;
+              requiresVerification?: boolean;
+              email?: string;
+              message?: string;
+              devOtp?: string;
+              error?: string;
+            };
+            if (json.requiresVerification && json.email && onRequireVerification) {
+              toast.success('Đã gửi mã xác nhận OTP về Gmail của bạn!');
+              onRequireVerification({ email: json.email, message: json.message, devOtp: json.devOtp });
+              return;
+            }
             if (!res.ok || !json.user) {
               toast.error(json.error || 'Đăng nhập bằng Gmail thất bại.');
               return;
@@ -103,7 +121,7 @@ export function GoogleSignInButton({ onSuccess }: { onSuccess: (user: PublicUser
     script.defer = true;
     script.onload = initGsi;
     document.head.appendChild(script);
-  }, [config.googleClientId, onSuccess, setUser]);
+  }, [config.googleClientId, onSuccess, onRequireVerification, setUser]);
 
   async function handleDemoGmailSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,7 +132,20 @@ export function GoogleSignInButton({ onSuccess }: { onSuccess: (user: PublicUser
         method: 'POST',
         body: JSON.stringify({ demoGmail: { email: gmail, fullName } }),
       });
-      const json = (await res.json()) as { user?: PublicUser; error?: string };
+      const json = (await res.json()) as {
+        user?: PublicUser;
+        requiresVerification?: boolean;
+        email?: string;
+        message?: string;
+        devOtp?: string;
+        error?: string;
+      };
+      if (json.requiresVerification && json.email && onRequireVerification) {
+        setModalOpen(false);
+        toast.success('Đã gửi mã xác nhận OTP về Gmail của bạn!');
+        onRequireVerification({ email: json.email, message: json.message, devOtp: json.devOtp });
+        return;
+      }
       if (!res.ok || !json.user) {
         setError(json.error || 'Không thể đăng nhập bằng Gmail.');
         return;

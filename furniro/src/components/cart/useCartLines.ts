@@ -10,7 +10,7 @@ export function useCartLines() {
     return product ? [{ ...line, product, total: product.price * line.qty }] : [];
   });
   const subtotal = lines.reduce((sum, l) => sum + l.total, 0);
-  const shippingFee = subtotal >= 5_000_000 || subtotal === 0 ? 0 : 150_000;
+  const shippingFee = subtotal >= 500_000 || subtotal === 0 ? 0 : 25_000;
   const grandTotal = subtotal + shippingFee;
   return { ...store, lines, subtotal, shippingFee, grandTotal };
 }
