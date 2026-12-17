@@ -114,6 +114,8 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
         body: JSON.stringify({ fullName, email, phone, password }),
       });
       const json = (await res.json()) as {
+        user?: PublicUser;
+        token?: string;
         requiresVerification?: boolean;
         email?: string;
         message?: string;
@@ -122,6 +124,14 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
       };
       if (!res.ok) {
         setError(json.error || 'Đăng ký thất bại.');
+        return;
+      }
+      if (json.user) {
+        clearAdminToken();
+        setAdminUser(null);
+        setUserToken(json.token);
+        toast.success(json.message || 'Đăng ký tài khoản thành công!');
+        finishAuth(json.user);
         return;
       }
       setPendingEmail(json.email || email);
@@ -397,7 +407,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
           <div>
             <h2 className="mb-1 text-2xl font-bold text-black">Tạo tài khoản mới</h2>
             <p className="mb-6 text-sm text-subtle">
-              Sau khi đăng ký, hệ thống sẽ gửi <strong>mã xác nhận 6 chữ số</strong> về email của bạn.
+              Đăng ký nhanh để mua sắm, theo dõi đơn hàng và nhận ưu đãi thành viên Mộc Gia.
             </p>
 
             <GoogleSignInButton onSuccess={finishAuth} onRequireVerification={handleGoogleRequireOtp} />
@@ -476,8 +486,7 @@ export function AuthView({ initialMode = 'login' }: { initialMode?: 'login' | 'r
                 disabled={loading}
                 className="btn mt-2 h-12 w-full rounded-[0.625rem] font-semibold btn-primary disabled:opacity-50"
               >
-                <Mail className="size-4" />
-                {loading ? 'Đang gửi mã xác nhận...' : 'Đăng ký & gửi mã xác nhận'}
+                {loading ? 'Đang tạo tài khoản...' : 'Đăng ký ngay'}
               </button>
             </form>
           </div>

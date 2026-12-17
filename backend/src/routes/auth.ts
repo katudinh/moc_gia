@@ -37,7 +37,7 @@ authRouter.get('/config', (_req, res) => {
   });
 });
 
-/** Đăng ký tài khoản mới + gửi mã OTP xác nhận về email */
+/** Đăng ký tài khoản mới và đăng nhập luôn (không cần OTP) */
 authRouter.post('/register', async (req, res) => {
   const fullName = String(req.body?.fullName ?? '').trim();
   const email = String(req.body?.email ?? '').trim().toLowerCase();
@@ -69,8 +69,6 @@ authRouter.post('/register', async (req, res) => {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const otpCode = generateOtp();
-  const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
   const user: User = {
     id: existing?.id ?? `usr-${Date.now()}`,
@@ -79,25 +77,20 @@ authRouter.post('/register', async (req, res) => {
     phone: phone || undefined,
     passwordHash,
     provider: 'local',
-    verified: false,
+    verified: true,
     role: 'customer',
-    otpCode,
-    otpExpiresAt,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
   };
 
   await upsertUser(user);
-  const mailResult = await sendOtpEmail(email, fullName, otpCode);
+  const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
+  res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
+  res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
 
   res.status(201).json({
-    requiresVerification: true,
-    email,
-    delivery: mailResult.delivery,
-    message:
-      mailResult.delivery === 'smtp'
-        ? `Mã xác nhận 6 chữ số đã được gửi tới ${email}. Vui lòng kiểm tra hộp thư Gmail của bạn.`
-        : `Đã tạo mã xác nhận 6 chữ số cho ${email} (chế độ thử nghiệm chưa cấu hình Gmail SMTP).`,
-    ...(mailResult.delivery === 'local-preview' ? { devOtp: otpCode } : {}),
+    user: toPublicUser(user),
+    token,
+    message: 'Đăng ký tài khoản thành công! Chào mừng bạn đến với Mộc Gia.',
   });
 });
 
