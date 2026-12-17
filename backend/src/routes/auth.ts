@@ -37,7 +37,7 @@ authRouter.get('/config', (_req, res) => {
   });
 });
 
-/** Đăng ký tài khoản mới và đăng nhập luôn (không cần OTP) */
+/** Đăng ký tài khoản mới + gửi mã OTP xác nhận về email */
 authRouter.post('/register', async (req, res) => {
   const fullName = String(req.body?.fullName ?? '').trim();
   const email = String(req.body?.email ?? '').trim().toLowerCase();
@@ -69,6 +69,8 @@ authRouter.post('/register', async (req, res) => {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
+  const otpCode = generateOtp();
+  const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
   const user: User = {
     id: existing?.id ?? `usr-${Date.now()}`,
@@ -77,20 +79,25 @@ authRouter.post('/register', async (req, res) => {
     phone: phone || undefined,
     passwordHash,
     provider: 'local',
-    verified: true,
+    verified: false,
     role: 'customer',
+    otpCode,
+    otpExpiresAt,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
   };
 
   await upsertUser(user);
-  const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
-  res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
-  res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
+  const mailResult = await sendOtpEmail(email, fullName, otpCode);
 
   res.status(201).json({
-    user: toPublicUser(user),
-    token,
-    message: 'Đăng ký tài khoản thành công! Chào mừng bạn đến với Mộc Gia.',
+    requiresVerification: true,
+    email,
+    delivery: mailResult.delivery,
+    message:
+      mailResult.delivery === 'smtp'
+        ? `Mã xác nhận 6 chữ số đã được gửi tới ${email}. Vui lòng kiểm tra hộp thư Gmail của bạn.`
+        : `Đã tạo mã xác nhận 6 chữ số cho ${email} (chế độ xem trước nội bộ).`,
+    ...(mailResult.delivery === 'local-preview' ? { devOtp: otpCode } : {}),
   });
 });
 
@@ -298,37 +305,6 @@ authRouter.post('/google', async (req, res) => {
   let user = await findUserByEmail(email);
   if (user?.disabled) {
     res.status(403).json({ error: 'Tài khoản này đã bị tạm khóa. Vui lòng liên hệ bộ phận hỗ trợ.' });
-    return;
-  }
-
-  // Đăng nhập bằng Google OAuth thật (ID Token đã được Google xác thực email) -> kích hoạt và đăng nhập thẳng
-  if (credential) {
-    if (!user) {
-      user = {
-        id: `usr-${Date.now()}`,
-        email,
-        fullName,
-        avatar,
-        provider: 'google',
-        googleId,
-        verified: true,
-        role: 'customer',
-        createdAt: new Date().toISOString(),
-      };
-    } else {
-      user.verified = true;
-      user.otpCode = undefined;
-      user.otpExpiresAt = undefined;
-      user.googleId = user.googleId || googleId;
-      if (avatar) user.avatar = avatar;
-      if (!user.fullName && fullName) user.fullName = fullName;
-    }
-
-    await upsertUser(user);
-    const token = signToken({ sub: user.id, email: user.email, role: user.role, fullName: user.fullName });
-    res.clearCookie(ADMIN_COOKIE_NAME, getClearCookieOptions());
-    res.cookie(USER_COOKIE_NAME, token, getCookieOptions());
-    res.json({ user: toPublicUser(user), token, message: 'Đăng nhập bằng Gmail thành công!' });
     return;
   }
 

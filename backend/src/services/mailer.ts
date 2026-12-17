@@ -15,11 +15,13 @@ function escapeHtml(value: string) {
 }
 
 export function isSmtpConfigured() {
-  return Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+  return Boolean(
+    process.env.MAIL_RELAY_URL?.trim() || (process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim()),
+  );
 }
 
 function getTransporter() {
-  if (!isSmtpConfigured()) return null;
+  if (!process.env.SMTP_USER?.trim() || !process.env.SMTP_PASS?.trim()) return null;
   return nodemailer.createTransport({
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
     port: Number(process.env.SMTP_PORT || 465),
@@ -34,6 +36,41 @@ function getTransporter() {
   });
 }
 
+async function sendViaRelay(params: { to: string; subject: string; text: string; html: string }): Promise<boolean> {
+  const relayUrl = process.env.MAIL_RELAY_URL?.trim();
+  if (!relayUrl) return false;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (process.env.MAIL_RELAY_SECRET?.trim()) {
+    headers['x-mail-secret'] = process.env.MAIL_RELAY_SECRET.trim();
+  }
+  if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim()) {
+    headers['x-vercel-protection-bypass'] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET.trim();
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const res = await fetch(relayUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.error(`[Mailer] Relay trả về lỗi ${res.status}:`, errText.slice(0, 300));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[Mailer] Gửi qua HTTPS Relay thất bại:', err);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function dispatchEmail(params: {
   to: string;
   subject: string;
@@ -41,28 +78,38 @@ async function dispatchEmail(params: {
   html: string;
   text: string;
 }): Promise<{ delivery: 'smtp' | 'local-preview'; emailLog: EmailLog }> {
-  const transporter = getTransporter();
   let delivery: 'smtp' | 'local-preview' = 'local-preview';
 
-  if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: process.env.MAIL_FROM || `"Mộc Gia Nội Thất" <${process.env.SMTP_USER}>`,
-        to: params.to,
-        subject: params.subject,
-        text: params.text,
-        html: params.html,
-      });
-      delivery = 'smtp';
-    } catch (err) {
-      console.error('[Mailer] Gửi Gmail SMTP thất bại, chuyển sang lưu hộp thư nội bộ:', err);
-      delivery = 'local-preview';
-    }
+  if (process.env.MAIL_RELAY_URL?.trim()) {
+    const sent = await sendViaRelay({
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    });
+    if (sent) delivery = 'smtp';
   } else {
-    console.log(`\n========== [Mộc Gia Email Preview -> ${params.to}] ==========`);
-    console.log(`Tiêu đề: ${params.subject}`);
-    console.log(params.text);
-    console.log('==============================================================\n');
+    const transporter = getTransporter();
+    if (transporter) {
+      try {
+        await transporter.sendMail({
+          from: process.env.MAIL_FROM || `"Mộc Gia Nội Thất" <${process.env.SMTP_USER}>`,
+          to: params.to,
+          subject: params.subject,
+          text: params.text,
+          html: params.html,
+        });
+        delivery = 'smtp';
+      } catch (err) {
+        console.error('[Mailer] Gửi Gmail SMTP thất bại, chuyển sang lưu hộp thư nội bộ:', err);
+        delivery = 'local-preview';
+      }
+    } else {
+      console.log(`\n========== [Mộc Gia Email Preview -> ${params.to}] ==========`);
+      console.log(`Tiêu đề: ${params.subject}`);
+      console.log(params.text);
+      console.log('==============================================================\n');
+    }
   }
 
   const emailLog = await appendEmailLog({
