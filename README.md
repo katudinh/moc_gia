@@ -1,4 +1,4 @@
-# Mộc Gia — Website Nội Thất Full-Stack (Frontend & Backend tách biệt)
+# Mộc Gia — Website Nội Thất 
 
 Dự án được xây dựng từ template Furniro, tách biệt hoàn toàn **Backend API** (Express + TypeScript) và **Frontend** (Next.js App Router + Tailwind CSS + Hummingbird React).
 
